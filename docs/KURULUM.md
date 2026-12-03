@@ -73,3 +73,7 @@ Güncellemeler bölümünde kontrol aralığı **1–168 saat** arasında deği�
 Ayarlar → Davranış → Tam ekranda seçeneği varsayılan olarak **Daima gizle** değerindedir. Kıyı, tam ekran uygulamanın bulunduğu ekranda adayı ve tüm ada bildirimlerini gizler; görünmez panel oyun tıklamalarını yakalamaz. Tam ekrandan çıkınca geri gelir. macOS tam ekran Spaces yanında, ekranı kaplayan çerçevesiz oyun pencereleri de algılanır. Normal, menü çubuğunun altında büyütülmüş pencereler tam ekran sayılmaz. Daha önce açıkça seçilmiş “Medya uygulamasında gizle” veya “Görünür kalsın” tercihleri korunur; oyunlarda gizlemek için “Daima gizle”yi seç. Kilit ekranı oynatıcısı ayrı çalışır.
 
 Bu algılama ek bir Ekran Kaydı veya Erişilebilirlik izni istemez. Çerçevesiz mod değişimleri yaklaşık yarım saniyede kontrol edilir. Farklı oyun motorları ve çoklu ekran donanımları ayrıca gerçek cihazda doğrulanmalıdır.
+
+## Ada çevresindeki tıklamalar
+
+Ada kapalıyken yalnız görünen ada etkileşim alır; büyük şeffaf pencere alanı, gölge ve yuvarlatılmış köşelerin dışı alttaki uygulamaya bırakılır. Açık panel ve bildirimlerde alan görünen boyutu takip eder. Başka bir uygulamanın penceresini taşırken adanın üzerinden geçmek paneli açmaz. Aşağı kaydırarak açılma kaldırılmıştır; ayara göre fareyle üzerine gelme veya doğrudan adaya tıklama kullanılabilir. Açık paneli yukarı kaydırarak kapatma ve müzik zaman çizgisinde yatay kaydırma korunur.

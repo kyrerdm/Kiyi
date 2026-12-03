@@ -46,9 +46,6 @@ struct ContentView: View {
     // Shared interactive spring for movement/resizing to avoid conflicting animations
     private let animationSpring = Animation.easeOut(duration: 0.2)
 
-    private let extendedHoverPadding: CGFloat = 30
-    private let zeroHeightHoverPadding: CGFloat = 10
-
     private var topCornerRadius: CGFloat {
        ((vm.notchState == .open) && Defaults[.cornerRadiusScaling])
                 ? cornerRadiusInsets.opened.top
@@ -117,6 +114,9 @@ struct ContentView: View {
                            height: vm.notchState == .open ? vm.notchSize.height : nil)
                     .background { AdaNotchSurface(open: vm.notchState == .open || (coordinator.sneakPeek.show && coordinator.sneakPeek.type == .music && Defaults[.sneakPeekStyles] == .standard)) }
                     .clipShape(currentNotchShape)
+                    .background(KiyiInteractionRegion(onHoverChange: handleHover) { rect in
+                        currentNotchShape.path(in: rect).cgPath
+                    })
                     .overlay(alignment: .top) {
                         Rectangle()
                             .fill(.black)
@@ -145,17 +145,8 @@ struct ContentView: View {
                             .animation(.smooth, value: gestureProgress)
                     }
                     .contentShape(Rectangle())
-                    .onHover { hovering in
-                        handleHover(hovering)
-                    }
                     .onTapGesture {
                         doOpen()
-                    }
-                    .conditionalModifier(Defaults[.enableGestures]) { view in
-                        view
-                            .panGesture(direction: .down) { translation, phase in
-                                handleDownGesture(translation: translation, phase: phase)
-                            }
                     }
                     .conditionalModifier(Defaults[.closeGestureEnabled] && Defaults[.enableGestures]) { view in
                         view
@@ -547,6 +538,8 @@ struct ContentView: View {
         hoverTask?.cancel()
         
         if hovering {
+            // Moving another app's window across the notch must not open it.
+            guard NSEvent.pressedMouseButtons == 0 else { return }
             withAnimation(animationSpring) {
                 isHovering = true
             }
@@ -588,29 +581,6 @@ struct ContentView: View {
     }
 
     // MARK: - Gesture Handling
-
-    private func handleDownGesture(translation: CGFloat, phase: NSEvent.Phase) {
-        guard vm.notchState == .closed else { return }
-
-        if phase == .ended {
-            withAnimation(animationSpring) { gestureProgress = .zero }
-            return
-        }
-
-        withAnimation(animationSpring) {
-            gestureProgress = (translation / Defaults[.gestureSensitivity]) * 20
-        }
-
-        if translation > Defaults[.gestureSensitivity] {
-            if Defaults[.enableHaptics] {
-                haptics.toggle()
-            }
-            withAnimation(animationSpring) {
-                gestureProgress = .zero
-            }
-            doOpen()
-        }
-    }
 
     private func handleUpGesture(translation: CGFloat, phase: NSEvent.Phase) {
         guard vm.notchState == .open && !vm.isHoveringCalendar else { return }

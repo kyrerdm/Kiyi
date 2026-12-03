@@ -2,6 +2,68 @@ import AppKit
 
 /// Suppress the whole panel: transparent SwiftUI content alone still catches clicks.
 class KiyiFullscreenPanel: NSPanel {
+    private let hitRegions = NSHashTable<KiyiHitRegionView>.weakObjects()
+    private var usesHitRegions = false
+    private var localPointerMonitor: Any?
+    private var globalPointerMonitor: Any?
+    private var pointerCaptured = false
+
+    func addHitRegion(_ view: KiyiHitRegionView) {
+        usesHitRegions = true
+        hitRegions.add(view)
+        installPointerMonitors()
+        refreshMouseAcceptance()
+    }
+
+    func removeHitRegion(_ view: KiyiHitRegionView) {
+        hitRegions.remove(view)
+        refreshMouseAcceptance()
+    }
+
+    func acceptsPointer(at screenPoint: CGPoint) -> Bool {
+        guard isVisible, !fullscreenSuppressed || fullscreenExempt else { return false }
+        // Other panel users without a SwiftUI region keep their native behavior.
+        guard usesHitRegions else { return true }
+        let point = convertPoint(fromScreen: screenPoint)
+        return hitRegions.allObjects.contains { $0.containsWindowPoint(point) }
+    }
+
+    func refreshMouseAcceptance() {
+        let suppressed = fullscreenSuppressed && !fullscreenExempt
+        let location = NSEvent.mouseLocation
+        let point = convertPoint(fromScreen: location)
+        for region in hitRegions.allObjects {
+            region.updatePointerInside(!suppressed && (pointerCaptured || region.containsWindowPoint(point)))
+        }
+        ignoresMouseEvents = suppressed || (!pointerCaptured && !acceptsPointer(at: location))
+    }
+
+    private func installPointerMonitors() {
+        guard localPointerMonitor == nil else { return }
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged,
+                                          .otherMouseDragged, .leftMouseDown, .leftMouseUp]
+        localPointerMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            guard let self else { return event }
+            if event.type == .leftMouseDown, event.window === self,
+               self.acceptsPointer(at: NSEvent.mouseLocation) {
+                self.pointerCaptured = true
+            }
+            if event.type == .leftMouseUp { self.pointerCaptured = false }
+            self.refreshMouseAcceptance()
+            return event
+        }
+        globalPointerMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            guard let self else { return }
+            if event.type == .leftMouseUp { self.pointerCaptured = false }
+            self.refreshMouseAcceptance()
+        }
+    }
+
+    deinit {
+        if let localPointerMonitor { NSEvent.removeMonitor(localPointerMonitor) }
+        if let globalPointerMonitor { NSEvent.removeMonitor(globalPointerMonitor) }
+    }
+
     private var fullscreenSuppressed = false
     private var restoreAfterFullscreen = false
     var fullscreenExempt = false {
@@ -17,24 +79,33 @@ class KiyiFullscreenPanel: NSPanel {
     private func applyFullscreenVisibility() {
         if fullscreenSuppressed && !fullscreenExempt {
             if isVisible { restoreAfterFullscreen = true }
+            pointerCaptured = false
             ignoresMouseEvents = true
             super.orderOut(nil)
+            refreshMouseAcceptance()
         } else {
-            ignoresMouseEvents = false
+            refreshMouseAcceptance()
             if restoreAfterFullscreen {
                 restoreAfterFullscreen = false
-                super.orderFrontRegardless()
+                orderFrontRegardless()
             }
         }
+    }
+
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        refreshMouseAcceptance()
     }
 
     override func orderFrontRegardless() {
         guard !fullscreenSuppressed || fullscreenExempt else { return }
         super.orderFrontRegardless()
+        refreshMouseAcceptance()
     }
 
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
         guard place == .out || !fullscreenSuppressed || fullscreenExempt else { return }
         super.order(place, relativeTo: otherWin)
+        refreshMouseAcceptance()
     }
 }

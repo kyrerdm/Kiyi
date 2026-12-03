@@ -87,7 +87,10 @@ private struct ScrollMonitor: NSViewRepresentable {
         func installMonitor(on view: NSView) {
             removeMonitor()
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self, weak view] event in
-                guard let self = self, event.window === view?.window else { return event }
+                guard let self, let view, let window = view.window,
+                      event.window === window,
+                      view.bounds.contains(view.convert(event.locationInWindow, from: nil)),
+                      event.momentumPhase.isEmpty else { return event }
                 self.handleScroll(event)
                 return event
             }

@@ -17,7 +17,8 @@ build/checks/fullscreen-checks
 # Requires a GUI WindowServer session; keep headless source checks usable.
 if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
   swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
-    App/boringNotch/private/KiyiFullscreenPanel.swift App/boringNotch/private/KiyiFullscreenPolicy.swift \
+    App/boringNotch/private/KiyiFullscreenPanel.swift App/boringNotch/private/KiyiHitRegion.swift \
+    App/boringNotch/private/KiyiFullscreenPolicy.swift \
     App/boringNotch/private/KiyiFullscreenWindows.swift Tests/FullscreenPanelChecks.swift \
     -o build/checks/fullscreen-panel-checks
   build/checks/fullscreen-panel-checks
