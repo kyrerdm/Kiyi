@@ -30,12 +30,25 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
 
     var supportsFavorite: Bool {
         let bundleID = playbackState.bundleIdentifier
-        return bundleID == "com.apple.Music"
+        return bundleID == "com.apple.Music" || bundleID == "com.spotify.client"
     }
 
     func setFavorite(_ favorite: Bool) async {
         let bundleID = playbackState.bundleIdentifier
-        
+        let title = playbackState.title
+        let artist = playbackState.artist
+        if bundleID == "com.spotify.client" {
+            guard !favoriteCommandInFlight else { return }
+            favoriteCommandInFlight = true
+            defer { favoriteCommandInFlight = false }
+            let result = await XPCHelperClient.shared.setSpotifyFavorite(favorite, track: title)
+            guard playbackState.bundleIdentifier == bundleID, playbackState.title == title,
+                  playbackState.artist == artist else { return }
+            if let result { playbackState.isFavorite = result }
+            if result != favorite { NSSound.beep() }
+            return
+        }
+
         if bundleID == "com.apple.Music" {
             let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music")
             if !runningApps.isEmpty {
@@ -55,6 +68,10 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         await updatePlaybackInfo()
     }
 
+    private let spotifyIsRunning: () -> Bool
+    private var favoriteCommandInFlight = false
+    private var shuffleCommandInFlight = false
+
     private var lastMusicItem:
         (title: String, artist: String, album: String, duration: TimeInterval, artworkData: Data?)?
 
@@ -70,7 +87,10 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     private var streamTask: Task<Void, Never>?
 
     // MARK: - Initialization
-    init?() {
+    init?(observePlayback: Bool = true, spotifyIsRunning: @escaping () -> Bool = {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty
+    }) {
+        self.spotifyIsRunning = spotifyIsRunning
         guard
             let bundle = CFBundleCreate(
                 kCFAllocatorDefault,
@@ -96,7 +116,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         MRMediaRemoteSetRepeatModeFunction = unsafeBitCast(
             MRMediaRemoteSetRepeatModePointer, to: (@convention(c) (Int) -> Void).self)
 
-        Task { await setupNowPlayingObserver() }
+        if observePlayback { Task { await setupNowPlayingObserver() } }
     }
 
     deinit {
@@ -148,7 +168,33 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     }
     
     func toggleShuffle() async {
-        // MRMediaRemoteSendCommandFunction(6, nil)
+        if playbackState.bundleIdentifier == "com.spotify.client" {
+            guard !shuffleCommandInFlight,
+                  spotifyIsRunning() else { return }
+            shuffleCommandInFlight = true
+            defer { shuffleCommandInFlight = false }
+            // Toggle once in Spotify itself. MediaRemote's shuffle command is not
+            // implemented reliably by the desktop player; never fake a local toggle.
+            let command = """
+            tell application id "com.spotify.client"
+                set desiredShuffle to not shuffling
+                set shuffling to desiredShuffle
+                return desiredShuffle
+            end tell
+            """
+            guard let target = try? await AppleScriptHelper.execute(command) else { NSSound.beep(); return }
+            for _ in 0..<4 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard playbackState.bundleIdentifier == "com.spotify.client" else { return }
+                if let actual = try? await AppleScriptHelper.execute("tell application id \"com.spotify.client\" to return shuffling"),
+                   actual.booleanValue == target.booleanValue {
+                    playbackState.isShuffled = actual.booleanValue
+                    return
+                }
+            }
+            NSSound.beep()
+            return
+        }
         MRMediaRemoteSetShuffleModeFunction(playbackState.isShuffled ? 1 : 3)
         playbackState.isShuffled.toggle()
     }
@@ -168,7 +214,19 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         
         let bundleID = playbackState.bundleIdentifier
         if !bundleID.isEmpty {
-            if bundleID == "com.apple.Music" {
+            if bundleID == "com.spotify.client" {
+             guard spotifyIsRunning() else { return }
+             let title = playbackState.title
+             let artist = playbackState.artist
+             let favorite = await XPCHelperClient.shared.spotifyFavorite(track: title)
+             let shuffled = try? await AppleScriptHelper.execute("tell application id \"com.spotify.client\" to return shuffling")
+             guard playbackState.bundleIdentifier == bundleID,
+                   playbackState.title == title, playbackState.artist == artist else { return }
+             if let favorite { playbackState.isFavorite = favorite }
+             if let shuffled { playbackState.isShuffled = shuffled.booleanValue }
+             return
+         }
+         if bundleID == "com.apple.Music" {
                 let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music")
                 if !runningApps.isEmpty {
                     let script = "tell application \"Music\" to set sound volume to \(volumePercentage)"
@@ -226,7 +284,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
     }
 
     // MARK: - Update Methods
-    private func handleAdapterUpdate(_ update: NowPlayingUpdate) async {
+    func handleAdapterUpdate(_ update: NowPlayingUpdate) async {
         let payload = update.payload
         let diff = update.diff ?? false
 
@@ -293,15 +351,33 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         
         newPlaybackState.volume = payload.volume ?? (diff ? self.playbackState.volume : 0.5)
         
+        let sameTrack = newPlaybackState.bundleIdentifier == playbackState.bundleIdentifier
+            && newPlaybackState.title == playbackState.title && newPlaybackState.artist == playbackState.artist
+        // Stream position updates must not clear a confirmed heart state.
+        if sameTrack { newPlaybackState.isFavorite = playbackState.isFavorite }
+        if newPlaybackState.bundleIdentifier == "com.spotify.client",
+           newPlaybackState.bundleIdentifier == playbackState.bundleIdentifier, payload.shuffleMode == nil {
+            newPlaybackState.isShuffled = playbackState.isShuffled
+        }
         self.playbackState = newPlaybackState
-        
-        // Fetch favorite state for supported apps asynchronously
-        // await fetchFavoriteStateIfSupported()
+        if !sameTrack { await fetchFavoriteStateIfSupported() }
     }
     
      private func fetchFavoriteStateIfSupported() async {
          let bundleID = playbackState.bundleIdentifier
         
+         if bundleID == "com.spotify.client" {
+             guard spotifyIsRunning() else { return }
+             let title = playbackState.title
+             let artist = playbackState.artist
+             let favorite = await XPCHelperClient.shared.spotifyFavorite(track: title)
+             let shuffled = try? await AppleScriptHelper.execute("tell application id \"com.spotify.client\" to return shuffling")
+             guard playbackState.bundleIdentifier == bundleID,
+                   playbackState.title == title, playbackState.artist == artist else { return }
+             if let favorite { playbackState.isFavorite = favorite }
+             if let shuffled { playbackState.isShuffled = shuffled.booleanValue }
+             return
+         }
          if bundleID == "com.apple.Music" {
              let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music")
              guard !runningApps.isEmpty else { return }

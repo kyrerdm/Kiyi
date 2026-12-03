@@ -25,3 +25,10 @@ if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
 else
   echo 'SKIP: GUI panel checks (enable with KIYI_RUNTIME_WINDOW_TESTS=1 in a WindowServer session)'
 fi
+
+swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+  App/boringNotch/MediaControllers/MediaControllerProtocol.swift \
+  App/boringNotch/models/PlaybackState.swift App/boringNotch/MediaControllers/NowPlayingController.swift \
+  Tests/SpotifyCommandStubs.swift Tests/SpotifyCommandChecks.swift \
+  -o build/checks/spotify-command-checks
+build/checks/spotify-command-checks

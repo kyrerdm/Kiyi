@@ -77,3 +77,7 @@ Bu algılama ek bir Ekran Kaydı veya Erişilebilirlik izni istemez. Çerçevesi
 ## Ada çevresindeki tıklamalar
 
 Ada kapalıyken yalnız görünen ada etkileşim alır; büyük şeffaf pencere alanı, gölge ve yuvarlatılmış köşelerin dışı alttaki uygulamaya bırakılır. Açık panel ve bildirimlerde alan görünen boyutu takip eder. Başka bir uygulamanın penceresini taşırken adanın üzerinden geçmek paneli açmaz. Aşağı kaydırarak açılma kaldırılmıştır; ayara göre fareyle üzerine gelme veya doğrudan adaya tıklama kullanılabilir. Açık paneli yukarı kaydırarak kapatma ve müzik zaman çizgisinde yatay kaydırma korunur.
+
+## Spotify ve Now Playing
+
+Müzik kaynağı “Now Playing” seçiliyken de Spotify beğeni ve karıştırma işlemleri Spotify’a yönlendirilir. Beğeni için aygıt denetimi/erişilebilirlik izni, karıştırma için macOS sorarsa Spotify otomasyon izni gerekir. Kalp ve karıştırma durumu doğrulanmış sonuçtan güncellenir; normal oynatma bilgisi yenilenince sıfırlanmaz. Spotify kapalıysa bu kontroller uygulamayı kendiliğinden açmaz.
