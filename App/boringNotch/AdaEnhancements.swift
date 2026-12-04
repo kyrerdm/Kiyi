@@ -12,7 +12,13 @@ extension Defaults.Keys {
     static let kiyiGelgitEnabled = Key<Bool>("kiyiGelgitEnabled", default: true)
     static let kiyiGelgitAllWindows = Key<Bool>("kiyiGelgitAllWindows", default: false)
     static let kiyiGelgitFinder = Key<Bool>("kiyiGelgitFinder", default: true)
+    static let kiyiDesign = Key<String>("kiyiDesign", default: "classic")
+    static let kiyiFlowWidth = Key<Double>("kiyiFlowWidth", default: 640)
+    static let kiyiFlowHeight = Key<Double>("kiyiFlowHeight", default: 250)
+    static let kiyiFlowCoverSize = Key<Double>("kiyiFlowCoverSize", default: 176)
+    static let kiyiFlowCoverOnRight = Key<Bool>("kiyiFlowCoverOnRight", default: false)
     static let kiyiLanguage = Key<String>("kiyiLanguage", default: "tr")
+    static let kiyiNoticeStyle = Key<String>("kiyiNoticeStyle", default: "card")
     static let kiyiNoticeWidth = Key<Double>("kiyiNoticeWidth", default: 320)
     static let kiyiNoticeCover = Key<Double>("kiyiNoticeCover", default: 56)
     static let kiyiNoticeDuration = Key<Double>("kiyiNoticeDuration", default: 2.4)
@@ -821,35 +827,55 @@ struct AdaSettingSlider: View {
 }
 
 struct AdaAppearanceSettings: View {
-    @Default(.adaWidth) private var width
-    @Default(.adaHeight) private var height
+    @Default(.kiyiDesign) private var design
+    @Default(.adaWidth) private var classicWidth
+    @Default(.adaHeight) private var classicHeight
+    @Default(.kiyiCoverSize) private var classicCover
+    @Default(.kiyiCoverOnRight) private var classicRight
+    @Default(.kiyiFlowWidth) private var flowWidth
+    @Default(.kiyiFlowHeight) private var flowHeight
+    @Default(.kiyiFlowCoverSize) private var flowCover
+    @Default(.kiyiFlowCoverOnRight) private var flowRight
     @Default(.adaTransparency) private var transparency
-    @Default(.kiyiCoverSize) private var coverSize
-    @Default(.kiyiCoverOnRight) private var coverOnRight
+    private var flow: Bool { design == "flow" }
+    private var width: Binding<Double> { flow ? $flowWidth : $classicWidth }
+    private var height: Binding<Double> { flow ? $flowHeight : $classicHeight }
+    private var coverSize: Binding<Double> { flow ? $flowCover : $classicCover }
+    private var coverOnRight: Binding<Bool> { flow ? $flowRight : $classicRight }
 
+    @Default(.kiyiNoticeStyle) private var noticeStyle
     @Default(.kiyiNoticeWidth) private var noticeWidth
     @Default(.kiyiNoticeCover) private var noticeCover
     @Default(.kiyiNoticeDuration) private var noticeDuration
     @Default(.kiyiNoticeText) private var noticeText
 
     var body: some View {
-        AdaSettingSlider("Açık genişlik", value: $width, range: 420...760, step: 5)
-        AdaSettingSlider("Açık yükseklik", value: $height, range: 180...280, step: 5)
+        AdaSettingSlider("Açık genişlik", value: width, range: flow ? 540...840 : 420...760, step: 5)
+        AdaSettingSlider("Açık yükseklik", value: height, range: flow ? 220...340 : 180...280, step: 5)
         AdaSettingSlider("Alt yüzey şeffaflığı", value: $transparency, range: 0...1, step: 0.05, percent: true)
-        AdaSettingSlider("Müzik kapağı boyutu", value: $coverSize, range: 40...100, step: 2)
-        Picker("Kapak konumu", selection: $coverOnRight) {
+        AdaSettingSlider("Müzik kapağı boyutu", value: coverSize, range: flow ? 100...240 : 40...100, step: 2)
+        Picker("Kapak konumu", selection: coverOnRight) {
             Text("Sol").tag(false)
             Text("Sağ").tag(true)
         }
         Text("Şarkı değişimi bildirimi").font(.headline)
+        Picker("Bildirim tasarımı", selection: $noticeStyle) {
+            Text("Kapaklı kart").tag("card")
+            Text("Minimal şerit").tag("minimal")
+        }
+        .onChange(of: noticeStyle) { _, _ in Defaults[.sneakPeekStyles] = .standard }
         Defaults.Toggle(key: .enableSneakPeek) { Text("Şarkı bildirimlerini göster") }
         AdaSettingSlider("Bildirim genişliği", value: $noticeWidth, range: 260...480, step: 10)
-        AdaSettingSlider("Bildirim kapağı", value: $noticeCover, range: 40...80, step: 2)
+        if noticeStyle == "card" {
+            AdaSettingSlider("Bildirim kapağı", value: $noticeCover, range: 40...80, step: 2)
+        }
         AdaSettingSlider("Bildirim yazı boyutu", value: $noticeText, range: 11...16, step: 1)
         Slider(value: $noticeDuration, in: 1...6, step: 0.2) {
             Text("Görünme süresi: \(noticeDuration.formatted(.number.locale(Locale(identifier: Defaults[.kiyiLanguage])).precision(.fractionLength(1)))) sn")
         }
-        Defaults.Toggle(key: .kiyiNoticeGlow) { Text("Kapak altında hafif ışık") }
+        if noticeStyle == "card" {
+            Defaults.Toggle(key: .kiyiNoticeGlow) { Text("Kapak altında hafif ışık") }
+        }
         Defaults.Toggle(key: .kiyiNoticeAnimation) { Text("Bildirim geçiş animasyonu") }
         Text("Bildirim şeffaflığı Alt yüzey şeffaflığı ile eşzamanlı değişir.")
             .font(.caption).foregroundStyle(.secondary)
@@ -861,8 +887,8 @@ struct AdaAppearanceSettings: View {
     }
 
     private func setSize(width: Double, height: Double, transparency: Double) {
-        self.width = width
-        self.height = height
+        self.width.wrappedValue = flow ? max(540, width) : width
+        self.height.wrappedValue = flow ? max(220, height) : height
         self.transparency = transparency
     }
 }
@@ -875,6 +901,7 @@ struct AdaAppearanceSettings: View {
     private var timer: Timer?
     private var dismissTask: Task<Void, Never>?
     private var preferenceSubscription: AnyCancellable?
+    private var hasInitialSnapshot = false
 
     func start() {
         guard timer == nil else { return }
@@ -885,7 +912,7 @@ struct AdaAppearanceSettings: View {
         preferenceSubscription = Defaults.publisher(.adaAirPods, options: [])
             .receive(on: DispatchQueue.main)
             .sink { [weak self] change in
-                if change.newValue { self?.refresh() } else { self?.dismissConnection() }
+                if change.newValue { self?.hasInitialSnapshot = false; self?.refresh() } else { self?.dismissConnection() }
             }
     }
 
@@ -898,6 +925,8 @@ struct AdaAppearanceSettings: View {
             guard let next = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [[String: String]] else { return }
             let previous = Set(devices.filter { $0["connected"] == "true" }.compactMap { $0["name"] })
             devices = next
+            // Initial inventory is a baseline, not a new Bluetooth connection.
+            guard hasInitialSnapshot else { hasInitialSnapshot = true; return }
             guard Defaults[.adaAirPods],
                   let connected = next.first(where: { $0["connected"] == "true" && !previous.contains($0["name"] ?? "") }) else { return }
             showConnection(connected)
@@ -906,6 +935,7 @@ struct AdaAppearanceSettings: View {
 
     func dismissConnection() {
         dismissTask?.cancel()
+        BoringViewCoordinator.shared.finishTransient(.airpods)
         withAnimation(.easeOut(duration: 0.20)) { connection = nil }
     }
 
@@ -914,11 +944,13 @@ struct AdaAppearanceSettings: View {
     }
 
     private func showConnection(_ device: [String: String]) {
+        guard BoringViewCoordinator.shared.beginTransient(.airpods, duration: 4) else { return }
         dismissTask?.cancel()
         withAnimation(.easeOut(duration: 0.22)) { connection = device }
         dismissTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
             withAnimation(.easeOut(duration: 0.20)) { self?.connection = nil }
+            BoringViewCoordinator.shared.finishTransient(.airpods)
         }
     }
 }

@@ -13,7 +13,11 @@ let downloadSneakSize: CGSize = .init(width: 65, height: 1)
 let batterySneakSize: CGSize = .init(width: 160, height: 1)
 
 let shadowPadding: CGFloat = 20
-var openNotchSize: CGSize { .init(width: Defaults[.adaWidth], height: Defaults[.adaHeight]) }
+var openNotchSize: CGSize {
+    Defaults[.kiyiDesign] == "flow"
+        ? .init(width: Defaults[.kiyiFlowWidth], height: Defaults[.kiyiFlowHeight])
+        : .init(width: Defaults[.adaWidth], height: Defaults[.adaHeight])
+}
 // The transparent host also contains transient AirPods and battery wings.
 var windowSize: CGSize { .init(width: max(680, openNotchSize.width), height: openNotchSize.height + shadowPadding) }
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))

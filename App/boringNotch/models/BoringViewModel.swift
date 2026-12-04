@@ -28,6 +28,7 @@ class BoringViewModel: NSObject, ObservableObject {
     
     @Published var hideOnClosed: Bool = false
 
+    private let presentationID = UUID()
     @Published var edgeAutoOpenActive: Bool = false
     @Published var isHoveringCalendar: Bool = false
     @Published var isBatteryPopoverActive: Bool = false
@@ -46,6 +47,7 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     func destroy() {
+        coordinator.setPanelOpen(false, id: presentationID)
         cancellables.forEach { $0.cancel() }
         cancellables.removeAll()
     }
@@ -100,6 +102,7 @@ class BoringViewModel: NSObject, ObservableObject {
                 if shouldHide {
                     // Fullscreen suppression must also close an already expanded panel.
                     self.notchState = .closed
+                    self.coordinator.setPanelOpen(false, id: self.presentationID)
                     self.isBatteryPopoverActive = false
                     self.edgeAutoOpenActive = false
                 }
@@ -199,6 +202,7 @@ class BoringViewModel: NSObject, ObservableObject {
             coordinator.currentView = .home
             coordinator.sneakPeek.show = false
         }
+        coordinator.setPanelOpen(true, id: presentationID)
         self.notchSize = openNotchSize
         self.notchState = .open
         
@@ -214,6 +218,7 @@ class BoringViewModel: NSObject, ObservableObject {
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)
         self.closedNotchSize = self.notchSize
         self.notchState = .closed
+        coordinator.setPanelOpen(false, id: presentationID)
         self.isBatteryPopoverActive = false
         if coordinator.sneakPeek.type == .music { coordinator.sneakPeek.show = false }
         self.edgeAutoOpenActive = false

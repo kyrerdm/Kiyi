@@ -112,6 +112,13 @@ struct SettingsView: View {
 
     @ViewBuilder private var content: some View {
         switch page {
+        case .design:
+            card("Tasarım seç", "rectangle.3.group") { KiyiDesignPicker() }
+            card("Tasarım boyutları", "arrow.up.left.and.arrow.down.right") {
+                Text("Her tasarımın boyut ve kapak tercihleri ayrı saklanır. Renk ve şeffaflık ortaktır.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                AdaAppearanceSettings()
+            }
         case .appearance:
             card("Boyut, yüzey ve kapak", "rectangle.topthird.inset.filled") { AdaAppearanceSettings() }
             card("Renk ve ayrıntılar", "paintpalette") {
@@ -373,10 +380,11 @@ struct SettingsView: View {
 }
 
 private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
-    case appearance = "Görünüm", general = "Davranış", music = "Müzik", system = "Sistem", lock = "Kilit ekranı", gelgit = "Gelgit", shelf = "Dosya rafı", extras = "Bağlantılar", updates = "Güncellemeler", permissions = "İzinler", about = "Kıyı hakkında"
+    case design = "Tasarım", appearance = "Görünüm", general = "Davranış", music = "Müzik", system = "Sistem", lock = "Kilit ekranı", gelgit = "Gelgit", shelf = "Dosya rafı", extras = "Bağlantılar", updates = "Güncellemeler", permissions = "İzinler", about = "Kıyı hakkında"
     var id: Self { self }
     var symbol: String {
         switch self {
+        case .design: "rectangle.3.group"
         case .appearance: "paintbrush.pointed"
         case .general: "cursorarrow.motionlines"
         case .music: "music.note"
@@ -392,6 +400,7 @@ private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
+        case .design: "Kıyı’nın şeklini seç; aynı müzik, sana uygun bir düzen."
         case .appearance: "Boyutları, yüzeyi ve bildirimlerini kendi ritmine uyarla."
         case .general: "Kıyı’nın ne zaman ve nasıl görüneceğini belirle."
         case .music: "Şarkıların, oynatıcın ve elinin altındaki kontroller."

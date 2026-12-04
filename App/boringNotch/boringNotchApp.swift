@@ -473,7 +473,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        layoutSubscription = Defaults.publisher(keys: .adaWidth, .adaHeight, options: [])
+        layoutSubscription = Defaults.publisher(keys: .adaWidth, .adaHeight, .kiyiDesign, .kiyiFlowWidth, .kiyiFlowHeight, options: [])
             .debounce(for: .milliseconds(16), scheduler: DispatchQueue.main)
             .sink { [weak self] in
                 guard let self else { return }

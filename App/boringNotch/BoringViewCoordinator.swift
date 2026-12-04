@@ -50,6 +50,33 @@ struct ExpandedItem {
 class BoringViewCoordinator: ObservableObject {
     static let shared = BoringViewCoordinator()
 
+    private var presentation = KiyiPresentationPolicy(startedAt: ProcessInfo.processInfo.systemUptime)
+    private var openPanels: Set<UUID> = []
+    var isPresentationReady: Bool { ProcessInfo.processInfo.systemUptime >= presentation.readyAt }
+
+    func setPanelOpen(_ open: Bool, id: UUID) {
+        if open { openPanels.insert(id); clearTransientViews(); presentation.clear() }
+        else { openPanels.remove(id) }
+    }
+
+    func beginTransient(_ kind: KiyiTransientKind, duration: TimeInterval) -> Bool {
+        guard presentation.request(kind, now: ProcessInfo.processInfo.systemUptime,
+                                   duration: duration, panelOpen: !openPanels.isEmpty) else { return false }
+        // Cross-source timers cannot leave a second surface behind.
+        if kind != .airpods { AdaAirPods.shared.dismissConnection() }
+        if kind != .music || sneakPeek.type != .music { sneakPeek.show = false }
+        expandingView.show = false
+        return true
+    }
+
+    func finishTransient(_ kind: KiyiTransientKind) { presentation.finish(kind) }
+
+    private func clearTransientViews() {
+        sneakPeek.show = false
+        expandingView.show = false
+        AdaAirPods.shared.dismissConnection()
+    }
+
     @Published var currentView: NotchViews = .home
     @Published var helloAnimationRunning: Bool = false
     private var sneakPeekDispatch: DispatchWorkItem?
@@ -168,13 +195,13 @@ class BoringViewCoordinator: ObservableObject {
         icon: String = ""
     ) {
         guard type == .music || Defaults[.hudReplacement] else { return }
-        Task { @MainActor in
-            if type == .music, self.sneakPeek.show,
-               self.sneakPeek.type == .volume || self.sneakPeek.type == .brightness { return }
-            self.sneakPeekDuration = duration
-            withAnimation(.easeOut(duration: 0.16)) {
-                self.sneakPeek = .init(show: status, type: type, value: value, icon: icon)
-            }
+        let kind: KiyiTransientKind = type == .music ? .music : .hud
+        if status {
+            guard beginTransient(kind, duration: duration) else { return }
+        } else { finishTransient(kind) }
+        self.sneakPeekDuration = duration
+        withAnimation(.easeOut(duration: 0.16)) {
+            self.sneakPeek = .init(show: status, type: type, value: value, icon: icon)
         }
 
         if type == .mic {
@@ -214,13 +241,12 @@ class BoringViewCoordinator: ObservableObject {
         value: CGFloat = 0,
         browser: BrowserType = .chromium
     ) {
-        Task { @MainActor in
-            withAnimation(.smooth) {
-                self.expandingView.show = status
-                self.expandingView.type = type
-                self.expandingView.value = value
-                self.expandingView.browser = browser
-            }
+        let kind: KiyiTransientKind = type == .music ? .music : .battery
+        if status && type == .battery && !Defaults[.showPowerStatusNotifications] { return }
+        if status { guard beginTransient(kind, duration: type == .download ? 2 : 3) else { return } }
+        else { finishTransient(kind) }
+        withAnimation(.smooth) {
+            self.expandingView = .init(show: status, type: type, value: value, browser: browser)
         }
     }
 

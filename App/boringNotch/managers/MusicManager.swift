@@ -32,6 +32,7 @@ class MusicManager: ObservableObject {
     @Published var songTitle: String = KiyiL("Müzik bekleniyor")
     @Published var artistName: String = ""
     @Published var albumArt: NSImage = defaultImage
+    private var hasPlaybackBaseline = false
     @Published var isPlaying = false
     @Published var album: String = "Self Love"
     @Published var isPlayerIdle: Bool = true
@@ -193,6 +194,8 @@ class MusicManager: ObservableObject {
     // MARK: - Update Methods
     @MainActor
     private func updateFromPlaybackState(_ state: PlaybackState) {
+        let canAnnounce = hasPlaybackBaseline
+        let playbackStarted = state.isPlaying && !self.isPlaying
         // Check for playback state changes (playing/paused)
         if state.isPlaying != self.isPlaying {
             NSLog("Playback state changed: \(state.isPlaying ? "Playing" : "Paused")")
@@ -201,9 +204,6 @@ class MusicManager: ObservableObject {
                 self.updateIdleState(state: state.isPlaying)
             }
 
-            if state.isPlaying && !state.title.isEmpty && !state.artist.isEmpty {
-                self.updateSneakPeek()
-            }
         }
 
         // Check for changes in track metadata using last artwork change values
@@ -237,11 +237,6 @@ class MusicManager: ObservableObject {
                 self.lastArtworkArtist = state.artist
                 self.lastArtworkAlbum = state.album
                 self.lastArtworkBundleIdentifier = state.bundleIdentifier
-            }
-
-            // Only update sneak peek if there's actual content and something changed
-            if !state.title.isEmpty && !state.artist.isEmpty && state.isPlaying {
-                self.updateSneakPeek()
             }
 
             // Fetch lyrics on content change
@@ -302,6 +297,15 @@ class MusicManager: ObservableObject {
         }
         
         self.timestampDate = state.lastUpdated
+        if state.lastUpdated > .distantPast && !state.title.isEmpty && state.title != "Unknown" {
+            hasPlaybackBaseline = true
+        }
+        // Announce real playback/track transitions once, after metadata is stored.
+        // Artwork arriving later and the initial playing snapshot are not transitions.
+        if canAnnounce, state.isPlaying, !state.title.isEmpty, !state.artist.isEmpty,
+           playbackStarted || titleChanged || artistChanged || albumChanged || bundleChanged {
+            updateSneakPeek()
+        }
     }
 
     func toggleFavoriteTrack() {

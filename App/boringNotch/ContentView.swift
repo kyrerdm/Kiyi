@@ -37,7 +37,12 @@ struct ContentView: View {
     @Default(.useMusicVisualizer) var useMusicVisualizer
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.kiyiDesign) private var design
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Default(.kiyiLanguage) private var languageCode
+    @Default(.kiyiNoticeStyle) private var noticeStyle
+    @Default(.kiyiNoticeText) private var noticeText
+    @Default(.kiyiNoticeAnimation) private var noticeAnimated
     @Default(.kiyiNoticeWidth) private var noticeWidth
     @Default(.inlineHUD) private var inlineHUD
     @Default(.useCustomAccentColor) private var useCustomAccent
@@ -87,7 +92,7 @@ struct ContentView: View {
         guard vm.notchState == .closed, inlineHUD, coordinator.sneakPeek.show,
               coordinator.sneakPeek.type != .music,
               coordinator.sneakPeek.type != .battery else { return 0 }
-        return InlineHUD.notchCenterOffset
+        return design == "flow" ? 0 : InlineHUD.notchCenterOffset
     }
 
     var body: some View {
@@ -136,12 +141,12 @@ struct ContentView: View {
                     .frame(height: vm.notchState == .open ? vm.notchSize.height : nil)
                     .offset(x: systemHUDOffset)
                     .conditionalModifier(true) { view in
-                        let openAnimation = Animation.easeOut(duration: 0.22)
-                        let closeAnimation = Animation.easeOut(duration: 0.18)
+                        let openAnimation = design == "flow" ? Animation.smooth(duration: 0.3, extraBounce: 0) : .easeOut(duration: 0.22)
+                        let closeAnimation = design == "flow" ? Animation.smooth(duration: 0.22, extraBounce: 0) : .easeOut(duration: 0.18)
                         
                         return view
-                            .animation(vm.notchState == .open ? openAnimation : closeAnimation, value: vm.notchState)
-                            .animation(.easeOut(duration: 0.18), value: coordinator.sneakPeek.show)
+                            .animation(reduceMotion ? nil : (vm.notchState == .open ? openAnimation : closeAnimation), value: vm.notchState)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: coordinator.sneakPeek.show)
                             .animation(.smooth, value: gestureProgress)
                     }
                     .contentShape(Rectangle())
@@ -283,9 +288,12 @@ struct ContentView: View {
                             .transition(.opacity)
                     } else if coordinator.sneakPeek.show, coordinator.sneakPeek.type == .music,
                               Defaults[.sneakPeekStyles] == .standard, vm.notchState == .closed {
-                        Color.clear
-                            .frame(width: max(0, vm.closedNotchSize.width - 20),
-                                   height: vm.effectiveClosedNotchHeight)
+                        if noticeStyle == "minimal" {
+                            MusicLiveActivity()
+                        } else {
+                            Color.clear.frame(width: max(0, vm.closedNotchSize.width - 20),
+                                              height: vm.effectiveClosedNotchHeight)
+                        }
                     } else if let device = airPods.connection, vm.notchState == .closed {
                         KiyiAirPodsConnection(device: device)
                             .id(device["name"])
@@ -354,8 +362,15 @@ struct ContentView: View {
                           // Old sneak peek music
                           else if coordinator.sneakPeek.type == .music {
                               if vm.notchState == .closed && !vm.hideOnClosed && Defaults[.sneakPeekStyles] == .standard {
-                                  KiyiTrackChangeCard()
-                                      .frame(width: max(vm.closedNotchSize.width, noticeWidth))
+                                  Group {
+                                      if noticeStyle == "minimal" {
+                                          KiyiMinimalNotice(title: musicManager.songTitle, artist: musicManager.artistName,
+                                                            fontSize: noticeText, animated: noticeAnimated)
+                                      } else {
+                                          KiyiTrackChangeCard()
+                                      }
+                                  }
+                                      .frame(width: max(vm.closedNotchSize.width + (noticeStyle == "minimal" ? 40 : 0), noticeWidth))
                                       .padding(.horizontal, 8)
                                       .padding(.bottom, 10)
                                       .transition(.opacity.combined(with: .offset(y: -3)))
@@ -538,6 +553,7 @@ struct ContentView: View {
         hoverTask?.cancel()
         
         if hovering {
+            guard coordinator.isPresentationReady else { return }
             // Moving another app's window across the notch must not open it.
             guard NSEvent.pressedMouseButtons == 0 else { return }
             withAnimation(animationSpring) {

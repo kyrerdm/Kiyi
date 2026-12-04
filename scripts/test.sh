@@ -32,3 +32,14 @@ swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
   Tests/SpotifyCommandStubs.swift Tests/SpotifyCommandChecks.swift \
   -o build/checks/spotify-command-checks
 build/checks/spotify-command-checks
+
+swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+  App/boringNotch/private/KiyiPresentationPolicy.swift Tests/PresentationChecks.swift \
+  -o build/checks/presentation-checks
+build/checks/presentation-checks
+if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
+  swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+    App/boringNotch/private/KiyiFlowLayout.swift Tests/DesignLayoutChecks.swift \
+    -o build/checks/design-layout-checks
+  build/checks/design-layout-checks "$PWD/build/checks/design-flow.png"
+fi

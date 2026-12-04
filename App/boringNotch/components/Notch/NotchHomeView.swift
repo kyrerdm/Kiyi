@@ -26,6 +26,7 @@ struct AlbumArtView: View {
     @ObservedObject var musicManager = MusicManager.shared
     @ObservedObject var vm: BoringViewModel
     let albumArtNamespace: Namespace.ID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -34,6 +35,7 @@ struct AlbumArtView: View {
             }
             albumArtButton
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: ObjectIdentifier(musicManager.albumArt))
     }
 
     private var albumArtBackground: some View {
@@ -69,6 +71,7 @@ struct AlbumArtView: View {
             .resizable()
             .aspectRatio(1, contentMode: .fit)
             .clipped()
+            .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
             .clipShape(
                 RoundedRectangle(
                     cornerRadius: Defaults[.cornerRadiusScaling]
@@ -104,13 +107,34 @@ struct MusicControlsView: View {
     @Default(.musicControlSlots) private var slotConfig
     @Default(.musicControlSlotLimit) private var slotLimit
 
+    @Default(.kiyiDesign) private var design
+    @Default(.kiyiFlowCoverSize) private var flowCover
+    @Default(.kiyiFlowCoverOnRight) private var flowRight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var flow: Bool { design == "flow" }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            songInfoAndSlider
-            slotToolbar
+        Group {
+            if flow {
+                KiyiFlowPlayerLayout(coverSize: flowCover, coverOnRight: flowRight) {
+                    AlbumArtView(vm: vm, albumArtNamespace: albumArtNamespace)
+                } info: {
+                    songInfo
+                } progress: {
+                    musicSlider
+                } controls: {
+                    slotToolbar
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    songInfoAndSlider
+                    slotToolbar
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .buttonStyle(PlainButtonStyle())
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: musicManager.songTitle + musicManager.artistName)
     }
 
     @Default(.kiyiCoverSize) private var configuredCoverSize
@@ -149,12 +173,12 @@ struct MusicControlsView: View {
     private var songInfo: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(musicManager.songTitle)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: flow ? 17 : 13, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .truncationMode(.tail).contentTransition(.opacity)
             Text(musicManager.artistName)
-                .font(.system(size: 12))
+                .font(.system(size: flow ? 14 : 12))
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -183,12 +207,13 @@ struct MusicControlsView: View {
                 timestampDate: musicManager.timestampDate,
                 elapsedTime: musicManager.elapsedTime,
                 playbackRate: musicManager.playbackRate,
-                isPlaying: musicManager.isPlaying
+                isPlaying: musicManager.isPlaying,
+                horizontalDesign: flow
             ) { newValue in
                 MusicManager.shared.seek(to: newValue)
             }
             .id(musicManager.songTitle + musicManager.artistName)
-            .frame(height: 15)
+            .frame(height: flow ? 34 : 15)
         }
     }
 
@@ -462,35 +487,43 @@ struct MusicSliderView: View {
     let elapsedTime: Double
     let playbackRate: Double
     let isPlaying: Bool
+    var horizontalDesign = false
     var onValueChange: (Double) -> Void
 
 
     var body: some View {
-        HStack(spacing: 7) {
-            Text(timeString(from: sliderValue))
-                .frame(minWidth: 27, alignment: .leading)
-            CustomSlider(
-                value: $sliderValue,
-                range: 0...max(1, duration),
-                allowsTrackpadSeeking: true,
-                color: Defaults[.sliderColor] == .albumArt
-                    ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.8)
-                    : Defaults[.sliderColor] == .accent ? .effectiveAccent : .white,
-                dragging: $dragging,
-                lastDragged: $lastDragged,
-                onValueChange: onValueChange
-            )
-            .frame(height: 10)
-            .disabled(duration <= 0)
-            .accessibilityLabel("Oynatma konumu")
-            Text("−" + timeString(from: max(0, duration - sliderValue)))
-                .frame(minWidth: 32, alignment: .trailing)
+        Group {
+            if horizontalDesign {
+                VStack(spacing: 7) {
+                    seekSlider
+                    HStack {
+                        Text(timeString(from: sliderValue))
+                        Spacer()
+                        Text(timeString(from: max(0, duration - sliderValue)))
+                    }
+                }
+            } else {
+                HStack(spacing: 7) {
+                    Text(timeString(from: sliderValue)).frame(minWidth: 27, alignment: .leading)
+                    seekSlider
+                    Text("−" + timeString(from: max(0, duration - sliderValue))).frame(minWidth: 32, alignment: .trailing)
+                }
+            }
         }
-        .font(.system(size: 9, weight: .medium).monospacedDigit())
-        .foregroundStyle(.white.opacity(0.42))
+        .font(.system(size: horizontalDesign ? 10 : 9, weight: .medium).monospacedDigit())
+        .foregroundStyle(.white.opacity(horizontalDesign ? 0.6 : 0.42))
         .onChange(of: currentDate, initial: true) { updatePosition() }
         .onChange(of: elapsedTime) { updatePosition() }
         .onChange(of: isPlaying) { updatePosition() }
+    }
+
+    private var seekSlider: some View {
+        CustomSlider(value: $sliderValue, range: 0...max(1, duration), allowsTrackpadSeeking: true,
+            color: Defaults[.sliderColor] == .albumArt
+                ? Color(nsColor: color).ensureMinimumBrightness(factor: 0.8)
+                : Defaults[.sliderColor] == .accent ? .effectiveAccent : .white,
+            dragging: $dragging, lastDragged: $lastDragged, onValueChange: onValueChange)
+            .frame(height: 10).disabled(duration <= 0).accessibilityLabel("Oynatma konumu")
     }
 
     private func updatePosition() {

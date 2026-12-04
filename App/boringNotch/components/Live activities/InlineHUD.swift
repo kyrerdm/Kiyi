@@ -18,9 +18,59 @@ struct InlineHUD: View {
     @Binding var value: CGFloat
     @Binding var icon: String
     @Binding var hoverAnimation: Bool
+    @Default(.kiyiDesign) private var design
+    @ObservedObject private var music = MusicManager.shared
     @Default(.showClosedNotchHUDPercentage) private var showPercentage
 
     var body: some View {
+        Group {
+            if design == "flow" { flowHUD } else { classicHUD }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(KiyiL(title))
+    }
+
+    private var flowHUD: some View {
+        VStack(spacing: 7) {
+            HStack {
+                Group {
+                    if !music.isPlayerIdle {
+                        Image(nsImage: music.albumArt).resizable().scaledToFill()
+                            .frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 5))
+                    } else {
+                        Image(systemName: "water.waves").font(.system(size: 14))
+                    }
+                }.frame(width: 28)
+                Spacer(minLength: vm.closedNotchSize.width)
+                AudioSpectrumView(isPlaying: $music.isPlaying).frame(width: 18, height: 14)
+                    .frame(width: 28).foregroundStyle(.white.opacity(0.8))
+            }
+            .frame(height: max(24, vm.effectiveClosedNotchHeight))
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(width: 24)
+                    .contentTransition(.symbolEffect(.replace))
+                if type != .mic {
+                    DraggableProgressBar(value: $value) { newValue in
+                        switch type {
+                        case .volume: VolumeManager.shared.setAbsolute(Float32(newValue))
+                        case .brightness: BrightnessManager.shared.setAbsolute(value: Float32(newValue))
+                        default: break
+                        }
+                    }
+                }
+                if showPercentage || type == .mic {
+                    Text(type == .mic ? KiyiL(value == 0 ? "Kapalı" : "Açık") : "\(Int((value * 100).rounded()))%")
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.6)).contentTransition(.numericText())
+                }
+            }.frame(height: 22)
+        }
+        .foregroundStyle(.white.opacity(0.9))
+        .frame(width: max(350, vm.closedNotchSize.width + 92))
+        .padding(.bottom, 7)
+    }
+
+    private var classicHUD: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .medium))

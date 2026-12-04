@@ -81,3 +81,11 @@ Ada kapalıyken yalnız görünen ada etkileşim alır; büyük şeffaf pencere 
 ## Spotify ve Now Playing
 
 Müzik kaynağı “Now Playing” seçiliyken de Spotify beğeni ve karıştırma işlemleri Spotify’a yönlendirilir. Beğeni için aygıt denetimi/erişilebilirlik izni, karıştırma için macOS sorarsa Spotify otomasyon izni gerekir. Kalp ve karıştırma durumu doğrulanmış sonuçtan güncellenir; normal oynatma bilgisi yenilenince sıfırlanmaz. Spotify kapalıysa bu kontroller uygulamayı kendiliğinden açmaz.
+
+## Tasarım ve bildirim görünümü
+
+Ayarlar → Tasarım bölümünde **Klasik** veya **Akış** seçilir; yeniden başlatma gerekmez. Akış büyük kapaklı yatay oynatıcı, kapak yanında zaman çizgisi/kontroller ve iki satırlı yatay ses-parlaklık göstergesi sunar. Her tasarımın boyut/kapak konumu ayrı saklanır. Renk ve alt yüzey şeffaflığı ortaktır. Dar alanda takvim veya kamera da açıksa oynatıcı taşmadan daha kompakt yerleşir. macOS Hareketi Azalt seçeneği açılış geçişlerinde dikkate alınır.
+
+Bildirim tasarımı **Kapaklı kart** veya **Minimal şerit** olabilir. Süre ve şeffaflık iki görünümde de geçerlidir. Minimal şeritte küçük kapak üstte, tek satır şarkı/sanatçı altta gösterilir. Bildirimin üzerine gelerek ana oynatıcı açılabilir; aşağı kaydırarak açılma geri eklenmemiştir.
+
+İlk AirPods cihaz listesi ve ilk oynatma bilgisi sessizce alınır. Açılışta 2,5 saniyelik yerleşme süresinde pasif bildirimler gösterilmez; ses/parlaklık tuşları bekletilmez. Aynı anda tek geçici içerik gösterilir; tuş göstergesi AirPods/pil/müzik bildiriminden önceliklidir. Panel açıkken geçici bildirimler bastırılır ve kapanınca eski açılış bildirimleri tekrar oynatılmaz.
