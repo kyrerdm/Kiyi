@@ -12,6 +12,13 @@ extension Defaults.Keys {
     static let kiyiGelgitEnabled = Key<Bool>("kiyiGelgitEnabled", default: true)
     static let kiyiGelgitAllWindows = Key<Bool>("kiyiGelgitAllWindows", default: false)
     static let kiyiGelgitFinder = Key<Bool>("kiyiGelgitFinder", default: true)
+    static let kiyiLockPlayerStyle = Key<String>("kiyiLockPlayerStyle", default: "classic")
+    static let kiyiLockClockStyle = Key<String>("kiyiLockClockStyle", default: "system")
+    static let kiyiLockClockSize = Key<Double>("kiyiLockClockSize", default: 112)
+    static let kiyiLockClockColor = Key<String>("kiyiLockClockColor", default: "artwork")
+    static let kiyiLockClockSeconds = Key<Bool>("kiyiLockClockSeconds", default: false)
+    static let kiyiLockStatus = Key<Bool>("kiyiLockStatus", default: true)
+    static let kiyiTimerIslandEnabled = Key<Bool>("kiyiTimerIslandEnabled", default: true)
     static let kiyiDesign = Key<String>("kiyiDesign", default: "classic")
     static let kiyiFlowWidth = Key<Double>("kiyiFlowWidth", default: 640)
     static let kiyiFlowHeight = Key<Double>("kiyiFlowHeight", default: 250)
@@ -62,6 +69,9 @@ private final class AdaLockExpansion: ObservableObject {
     private let log = Logger(subsystem: "local.kayra.adanotch", category: "LockCard")
     private var panel: AdaPassivePanel?
     private var previewPanel: AdaPassivePanel?
+    private var clockPanel: AdaPassivePanel?
+    private var previewClock: AdaPassivePanel?
+    private var clockBridge: LockBridge?
     private var backdrop: AdaPassivePanel?
     private var previewBackdrop: AdaPassivePanel?
     private let expansion = AdaLockExpansion()
@@ -87,6 +97,9 @@ private final class AdaLockExpansion: ObservableObject {
                 self.schedulePresentation()
             }
         }
+        Defaults.publisher(keys: .kiyiLockPlayerStyle, .kiyiLockClockStyle, .kiyiLockClockSize,
+                           .kiyiLockClockColor, .kiyiLockClockSeconds, .kiyiLockStatus, options: [])
+            .receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }.store(in: &subscriptions)
         Defaults.publisher(keys: .adaLockMusic, .adaLockArtwork, .adaLockLyrics, .adaLockCoverSize,
                            .adaLockCardWidth, .adaLockHideIdle, .adaLockArtworkBackdrop, .hideFromScreenRecording,
                            .kiyiLockHidePaused, .kiyiLockKeepAwake, .kiyiLockVerticalOffset, options: [])
@@ -110,8 +123,10 @@ private final class AdaLockExpansion: ObservableObject {
         retry?.cancel()
         dismissPreview()
         if value {
+            updateClock(preview: false, reattach: true)
             schedulePresentation()
         } else {
+            dismissClock(preview: false)
             dismissLockCard()
         }
     }
@@ -130,6 +145,8 @@ private final class AdaLockExpansion: ObservableObject {
     }
 
     func refresh() {
+        updateClock(preview: false)
+        if previewPanel?.isVisible == true { updateClock(preview: true) }
         updatePlaybackPolicy()
         if locked { present(preview: false) }
         if previewPanel?.isVisible == true { present(preview: true) }
@@ -202,6 +219,7 @@ private final class AdaLockExpansion: ObservableObject {
 
     private func dismissPreview() {
         previewTimeout?.cancel()
+        dismissClock(preview: true)
         previewPanel?.orderOut(nil)
         previewPanel = nil
         previewExpansion.expanded = false
@@ -265,18 +283,26 @@ private final class AdaLockExpansion: ObservableObject {
         let state = preview ? previewExpansion : expansion
         if !Defaults[.adaLockArtwork] { state.expanded = false }
         let cardWidth = Defaults[.adaLockCardWidth]
-        let cover = Defaults[.adaLockArtwork] ? expandedCoverSize(Defaults[.adaLockCoverSize], cardWidth: cardWidth) + 12 : 0
+        let glass = Defaults[.kiyiLockPlayerStyle] == "glass"
+        let showLargeCover = Defaults[.adaLockArtwork] && (!glass || state.expanded)
+        let coverSize = state.expanded ? expandedCoverSize(Defaults[.adaLockCoverSize], cardWidth: cardWidth) : Defaults[.adaLockCoverSize]
+        let cover = showLargeCover ? coverSize + 12 : 0
         let width = max(cardWidth, cover) + 24
-        let height: CGFloat = 126 + cover + (Defaults[.adaLockLyrics] ? 52 : 0) + (preview ? 22 : 0)
-        let safeArea = CGRect(x: screen.frame.minX + 16, y: screen.frame.minY + screen.frame.height * 0.20,
-                              width: max(1, screen.frame.width - 32), height: screen.frame.height * 0.60)
+        let height: CGFloat = (glass ? 158 + (Defaults[.kiyiLockStatus] ? 24 : 0) : 126)
+            + cover + (Defaults[.adaLockLyrics] ? 52 : 0) + (preview ? 22 : 0)
+        let clockVisible = Defaults[.kiyiLockClockStyle] != "system"
+        let topFraction: CGFloat = clockVisible ? 0.60 : 0.76
+        let safeArea = CGRect(x: screen.frame.minX + 16, y: screen.frame.minY + screen.frame.height * 0.18,
+                              width: max(1, screen.frame.width - 32), height: screen.frame.height * (topFraction - 0.18))
         let scale = min(1, safeArea.width / width, safeArea.height / height)
         let size = CGSize(width: width * scale, height: height * scale)
         let offset = min(160, max(-160, Defaults[.kiyiLockVerticalOffset]))
-        let proposedY = safeArea.midY - size.height / 2 - offset
+        let centerY = glass && !state.expanded ? screen.frame.minY + screen.frame.height * 0.34 : safeArea.midY
+        let proposedY = centerY - size.height / 2 - offset
         let y = min(safeArea.maxY - size.height, max(safeArea.minY, proposedY))
         let frame = CGRect(x: safeArea.midX - size.width / 2, y: y,
                            width: size.width, height: size.height)
+        updateClock(preview: preview, reattach: reattach)
 
         let existing = preview ? previewPanel : panel
         let window = existing ?? makePanel(preview: preview)
@@ -335,6 +361,7 @@ private final class AdaLockExpansion: ObservableObject {
         let state = preview ? previewExpansion : expansion
         withAnimation(.easeInOut(duration: 0.22)) { state.expanded.toggle() }
         guard let screen = NSScreen.screens.first else { return }
+        present(preview: preview)
         updateBackdrop(preview: preview, screen: screen, reattach: false, animate: true)
     }
 
@@ -416,6 +443,38 @@ private final class AdaLockExpansion: ObservableObject {
         }
     }
 
+    private func updateClock(preview: Bool, reattach: Bool = false) {
+        let style = Defaults[.kiyiLockClockStyle]
+        guard #available(macOS 26, *), ["glass", "simple", "digital"].contains(style),
+              preview || locked, let screen = NSScreen.screens.first,
+              screen.frame.height >= 650 else { dismissClock(preview: preview); return }
+        let frame = CGRect(x: screen.frame.minX, y: screen.frame.maxY - min(390, screen.frame.height * 0.38),
+                           width: screen.frame.width, height: min(390, screen.frame.height * 0.38))
+        let existing = preview ? previewClock : clockPanel
+        let window = existing ?? makePanel(preview: preview)
+        window.ignoresMouseEvents = true
+        window.level = preview ? .floating : .init(rawValue: Int(Int32.max) - 1)
+        window.sharingType = Defaults[.hideFromScreenRecording] && !preview ? .none : .readOnly
+        if window.contentView == nil {
+            let host = NSHostingView(rootView: KiyiLockClockPanelView())
+            host.sizingOptions = []
+            window.contentView = host
+        }
+        if window.frame != frame { window.setFrame(frame, display: true) }
+        if !preview {
+            if clockBridge == nil { clockBridge = LockBridge() }
+            guard clockBridge != nil else { return }
+            if existing == nil || reattach { guard clockBridge?.show(window) == true else { return } }
+        }
+        window.orderFrontRegardless()
+        if preview { previewClock = window } else { clockPanel = window }
+    }
+
+    private func dismissClock(preview: Bool) {
+        if preview { previewClock?.orderOut(nil); previewClock = nil }
+        else { clockPanel?.orderOut(nil); clockPanel = nil; clockBridge?.hide() }
+    }
+
     private func makePanel(preview: Bool) -> AdaPassivePanel {
         let window = AdaPassivePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                      backing: .buffered, defer: false)
@@ -450,7 +509,9 @@ private final class AdaLockArtworkBackdrop: NSView {
         visibility.endPoint = CGPoint(x: 0.5, y: 0)
         visibility.locations = [0, 0.18, 0.35, 0.58, 0.73, 0.90, 1]
         // Let the real macOS clock and authentication controls remain visible.
-        visibility.colors = [0.23, 0.23, 0.92, 1, 0.88, 0.18, 0.18]
+        visibility.colors = (Defaults[.kiyiLockPlayerStyle] == "glass"
+            ? [0.15, 0.35, 0.96, 1, 0.96, 0.18, 0.08]
+            : [0.23, 0.23, 0.92, 1, 0.88, 0.18, 0.18])
             .map { NSColor.white.withAlphaComponent($0).cgColor }
         imageLayer.mask = visibility
         shade.startPoint = CGPoint(x: 0.5, y: 1)
@@ -536,6 +597,8 @@ struct AdaLockCard: View {
     var expanded: Bool
     var toggleArtwork: () -> Void
     @ObservedObject private var music = MusicManager.shared
+    @Default(.kiyiLockPlayerStyle) private var playerStyle
+    @Default(.kiyiLockStatus) private var statusVisible
     @Default(.adaLockArtwork) private var showArtwork
     @Default(.adaLockLyrics) private var showLyrics
     @Default(.adaLockCoverSize) private var coverSize
@@ -551,6 +614,63 @@ struct AdaLockCard: View {
     private var duration: Double { hasTrack ? music.songDuration : demo ? 225 : 0 }
 
     var body: some View {
+        Group {
+            if playerStyle == "glass" { glassPlayer } else { classicPlayer }
+        }
+    }
+
+    private var glassPlayer: some View {
+        VStack(spacing: 12) {
+            if showArtwork && expanded {
+                Button(action: toggleArtwork) { artwork }.buttonStyle(.plain)
+                    .accessibilityLabel(KiyiL("Albüm kapağını küçült"))
+            }
+            VStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    if showArtwork && !expanded {
+                        Button(action: toggleArtwork) { artworkImage.frame(width: 54, height: 54)
+                            .clipShape(RoundedRectangle(cornerRadius: 10)) }
+                            .buttonStyle(.plain).accessibilityLabel(KiyiL("Albüm kapağını büyüt"))
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(hasTrack ? music.songTitle : demo ? "Kıyı" : KiyiL("Müzik bekleniyor"))
+                            .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(hasTrack ? music.artistName : KiyiL("Örnek parça"))
+                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    AudioSpectrumView(isPlaying: .constant(demo || music.isPlaying))
+                        .frame(width: 20, height: 14).accessibilityHidden(true)
+                }
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    let elapsed = playbackTime(at: context.date)
+                    progress(elapsed: elapsed)
+                    if showLyrics {
+                        Text(demo ? KiyiL("Şarkı sözleri burada görünür") : music.lyricLine(at: elapsed))
+                            .font(.system(size: 13, weight: .medium)).lineLimit(2)
+                            .multilineTextAlignment(.center).frame(height: 44)
+                    }
+                }
+                HStack(spacing: 0) {
+                    Button { music.toggleFavoriteTrack() } label: {
+                        Image(systemName: music.isFavoriteTrack ? "heart.fill" : "heart")
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                    }.disabled(!music.canFavoriteTrack).opacity(music.canFavoriteTrack ? 0.8 : 0.3)
+                        .accessibilityLabel("Beğen")
+                    transport("Önceki parça", symbol: "backward.fill", action: music.previousTrack)
+                    transport(music.isPlaying ? "Duraklat" : "Oynat", symbol: music.isPlaying ? "pause.fill" : "play.fill", action: music.playPause)
+                    transport("Sonraki parça", symbol: "forward.fill", action: music.nextTrack)
+                    KiyiAudioOutputMenu().frame(maxWidth: .infinity)
+                }.buttonStyle(.plain).font(.system(size: 18)).disabled(!hasTrack)
+                if statusVisible { KiyiLockStatusRow() }
+            }
+            .padding(16).frame(width: cardWidth)
+            .background(KiyiLockGlassSurface(darkness: opacity))
+        }
+        .foregroundStyle(.white).tint(.white)
+        .onChange(of: music.songTitle) { _, _ in draft = nil }
+    }
+
+    private var classicPlayer: some View {
         VStack(spacing: 12) {
             if preview {
                 Label("Kilit ekranı önizlemesi", systemImage: "lock.fill")
@@ -618,7 +738,7 @@ struct AdaLockCard: View {
         .onChange(of: music.songTitle) { _, _ in draft = nil }
     }
 
-    private var artwork: some View {
+    private var artworkImage: some View {
         Group {
             if hasTrack && !music.usingAppIconForArtwork && music.albumArt !== defaultImage {
                 Image(nsImage: music.albumArt).resizable().scaledToFill()
@@ -629,6 +749,10 @@ struct AdaLockCard: View {
                 }
             }
         }
+    }
+
+    private var artwork: some View {
+        artworkImage
         .frame(width: artworkSize, height: artworkSize)
         .clipShape(RoundedRectangle(cornerRadius: 13))
         .shadow(color: .black.opacity(0.12), radius: 7, y: 3)

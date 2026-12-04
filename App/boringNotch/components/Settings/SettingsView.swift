@@ -245,7 +245,10 @@ struct SettingsView: View {
                 Defaults.Toggle(key: .showPowerStatusIcons) { Text("Şarj durumu simgeleri") }
                 Defaults.Toggle(key: .showPowerStatusNotifications) { Text("Şarja takılınca bildirim") }
             }
+        case .activities:
+            card("Geri sayım", "timer") { KiyiCountdownSettings() }
         case .lock:
+            card("Kilit ekranı tasarımı", "paintpalette") { KiyiLockDesignSettings() }
             card("Kilit ekranındaki müzik", "lock") {
                 Defaults.Toggle(key: .adaLockMusic) { Text("Kilit ekranında kartı göster") }
                 Defaults.Toggle(key: .adaLockHideIdle) { Text("Parça yokken kartı gizle") }
@@ -380,7 +383,7 @@ struct SettingsView: View {
 }
 
 private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
-    case design = "Tasarım", appearance = "Görünüm", general = "Davranış", music = "Müzik", system = "Sistem", lock = "Kilit ekranı", gelgit = "Gelgit", shelf = "Dosya rafı", extras = "Bağlantılar", updates = "Güncellemeler", permissions = "İzinler", about = "Kıyı hakkında"
+    case design = "Tasarım", appearance = "Görünüm", general = "Davranış", music = "Müzik", system = "Sistem", activities = "Canlı etkinlikler", lock = "Kilit ekranı", gelgit = "Gelgit", shelf = "Dosya rafı", extras = "Bağlantılar", updates = "Güncellemeler", permissions = "İzinler", about = "Kıyı hakkında"
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -389,6 +392,7 @@ private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
         case .general: "cursorarrow.motionlines"
         case .music: "music.note"
         case .system: "slider.horizontal.3"
+        case .activities: "timer"
         case .gelgit: "dock.rectangle"
         case .lock: "lock"
         case .shelf: "tray"
@@ -405,6 +409,7 @@ private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
         case .general: "Kıyı’nın ne zaman ve nasıl görüneceğini belirle."
         case .music: "Şarkıların, oynatıcın ve elinin altındaki kontroller."
         case .system: "Ses, parlaklık ve pil bilgisi; ihtiyacın olduğunda."
+        case .activities: "Geri sayımın, müziğinle birlikte adada."
         case .gelgit: "Dock’a bir dokunuşla küçült, bir dokunuşla geri getir."
         case .lock: "Müziğin kilit ekranında da seninle."
         case .shelf: "Dosyalarını kısa süreliğine bırak, sürükle ve paylaş."

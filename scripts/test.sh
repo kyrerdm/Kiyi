@@ -43,3 +43,14 @@ if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
     -o build/checks/design-layout-checks
   build/checks/design-layout-checks "$PWD/build/checks/design-flow.png"
 fi
+
+swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+  App/boringNotch/private/KiyiCountdownState.swift Tests/CountdownChecks.swift \
+  -o build/checks/countdown-checks
+build/checks/countdown-checks
+if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
+  swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+    App/boringNotch/private/KiyiLockVisuals.swift Tests/LockDesignChecks.swift \
+    -o build/checks/lock-design-checks
+  build/checks/lock-design-checks "$PWD/build/checks/lock-clock"
+fi

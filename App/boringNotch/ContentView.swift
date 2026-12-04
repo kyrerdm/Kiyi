@@ -24,6 +24,8 @@ struct ContentView: View {
     @ObservedObject var brightnessManager = BrightnessManager.shared
     @ObservedObject var volumeManager = VolumeManager.shared
     @ObservedObject private var airPods = AdaAirPods.shared
+    @ObservedObject private var countdown = KiyiLiveCountdown.shared
+    @Default(.kiyiTimerIslandEnabled) private var timerEnabled
     @State private var hoverTask: Task<Void, Never>?
     @State private var isHovering: Bool = false
     @State private var anyDropDebounceTask: Task<Void, Never>?
@@ -88,7 +90,14 @@ struct ContentView: View {
         return chinWidth
     }
 
+    private var timerVisible: Bool {
+        timerEnabled && countdown.visible && vm.notchState == .closed && !vm.hideOnClosed
+        && !coordinator.sneakPeek.show && !coordinator.expandingView.show
+        && airPods.connection == nil && !coordinator.helloAnimationRunning
+    }
+
     private var systemHUDOffset: CGFloat {
+        if timerVisible { return 28 }
         guard vm.notchState == .closed, inlineHUD, coordinator.sneakPeek.show,
               coordinator.sneakPeek.type != .music,
               coordinator.sneakPeek.type != .battery else { return 0 }
@@ -325,6 +334,8 @@ struct ContentView: View {
                             .frame(width: 76, alignment: .trailing)
                         }
                         .frame(height: vm.effectiveClosedNotchHeight, alignment: .center)
+                      } else if timerVisible {
+                          KiyiCountdownIsland()
                       } else if (!coordinator.expandingView.show || coordinator.expandingView.type == .music) && vm.notchState == .closed && (musicManager.isPlaying || !musicManager.isPlayerIdle) && coordinator.musicLiveActivityEnabled && !vm.hideOnClosed {
                           MusicLiveActivity()
                               .frame(alignment: .center)
