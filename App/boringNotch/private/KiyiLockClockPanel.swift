@@ -11,7 +11,7 @@ struct KiyiLockStatusRow: View {
                 Label(device["Main"] ?? device["Left"] ?? device["name"] ?? "AirPods", systemImage: "airpodspro")
                     .lineLimit(1).truncationMode(.tail)
             }
-        }.font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.65))
+        }.font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.82))
             .frame(maxWidth: .infinity).accessibilityElement(children: .combine)
     }
 }
@@ -46,7 +46,7 @@ struct KiyiLockClockPanelView: View {
                 TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: seconds ? 1 : 60)) { context in
                     VStack(spacing: 12) {
                         KiyiLockClockFace(date: context.date, style: style,
-                                          size: min(140, max(72, size)), tint: tint,
+                                          size: min(max(72, geometry.size.height * 0.52), min(140, max(72, size))), tint: tint,
                                           locale: Locale(identifier: language), seconds: seconds)
                         if status { KiyiLockStatusRow().frame(maxWidth: 350) }
                     }.padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,6 +57,7 @@ struct KiyiLockClockPanelView: View {
 }
 
 struct KiyiLockDesignSettings: View {
+    @ObservedObject private var music = MusicManager.shared
     @Default(.kiyiLockPlayerStyle) private var player
     @Default(.kiyiLockClockStyle) private var clock
     @Default(.kiyiLockClockSize) private var size
@@ -77,8 +78,8 @@ struct KiyiLockDesignSettings: View {
                 Text("Dijital").tag("digital")
             }
             if clock != "system" {
-                KiyiLockClockFace(date: Date(timeIntervalSince1970: 1780758240), style: clock,
-                                  size: 64, tint: color == "white" ? .white : color == "accent" ? .effectiveAccent : .cyan.opacity(0.8), locale: Locale(identifier: language), seconds: seconds)
+                KiyiLockClockFace(date: Date(), style: clock,
+                                  size: min(140, max(72, size)) * 0.55, tint: color == "white" ? .white : color == "accent" ? .effectiveAccent : Color(nsColor: music.avgColor), locale: Locale(identifier: language), seconds: seconds)
                     .padding(20).frame(maxWidth: .infinity)
                     .background(RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.85)))
                     .accessibilityLabel("Saat önizlemesi")

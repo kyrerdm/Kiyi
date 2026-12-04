@@ -141,3 +141,5 @@ Ayarlar → Kilit ekranı → Kilit ekranı tasarımı bölümünde **Klasik** v
 Ayarlar → **Canlı etkinlikler** bölümündeki geri sayım 1–180 dakika arasında başlatılabilir. Adadaki küçük turuncu göstergeye tıklamak duraklatır/sürdürür; sağ tıklama veya ayarlar üzerinden bitirilebilir. Ses/parlaklık ve bağlantı bildirimleri zamanlayıcıdan önceliklidir. Açık oynatıcıya zorla geçmez. Sayaç uygulama yeniden açıldığında kalan gerçek süreyi korur; kapanmış uygulama sesli alarm vermez.
 
 CI derlemesi macOS 26 çalıştırıcısında, Xcode 26 veya üzeri ve macOS 26+ SDK ile yapılır. Bu derleme aracı gereksinimi, uygulamanın macOS 14 dağıtım hedefini değiştirmez. Başarısız CI derlemelerinde derleyici hataları konsolda, tam log ise Kiyi-build-diagnostics artifact’inde bulunur.
+
+Kilit oynatıcısı küçük ekranlarda kontrolleri ölçeklemez; yalnız büyük kapağı boş alana sığdırır. Cam kartta yazılar ve 44 puanlık düğmeler sabit kalır. Saat penceresi mevcut boş NSPanel içeriğini değiştirerek kurulur; boyut ve renk önizlemesi seçilen ayarı izler. Bu düzen masaüstündeki gerçek SwiftUI test penceresinde incelendi; parola/Touch ID ile gerçek kilit oturumu testi ayrıca yapılmalıdır.

@@ -6,10 +6,11 @@ struct KiyiLockGlassSurface: View {
         if #available(macOS 26, *) {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(.clear)
-                .glassEffect(.regular.tint(.black.opacity(min(0.65, darkness))), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .glassEffect(.regular.tint(.black.opacity(0.6)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 26).fill(.black.opacity(0.32 + min(1, max(0, darkness)) * 0.3)))
         } else {
             RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 26).fill(.black.opacity(darkness)))
+                .overlay(RoundedRectangle(cornerRadius: 26).fill(.black.opacity(0.48 + min(1, max(0, darkness)) * 0.3)))
                 .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
         }
     }
