@@ -23,15 +23,19 @@ jobs:
         run: bash scripts/release.sh
       - name: Regression checks
         run: KIYI_TEST_APP="$PWD/build/ReleaseDerived/Build/Products/Release/Kıyı.app" bash scripts/test.sh
+      - name: Stage exact distribution files
+        run: |
+          mkdir -p build/ci-artifacts
+          cp build/releases/Kiyi-*/*.dmg build/releases/Kiyi-*/*.zip build/releases/Kiyi-*/SHA256SUMS.txt build/ci-artifacts/
+          (cd build/ci-artifacts && shasum -a 256 -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v6
         timeout-minutes: 5
         with:
           name: Kiyi-universal
           compression-level: 0
-          path: |
-            build/releases/**/*.dmg
-            build/releases/**/*.zip
-            build/releases/**/SHA256SUMS.txt
+          # This flat staging directory has no Applications symlink. Recursive
+          # release globs otherwise traverse the runner's /Applications tree.
+          path: build/ci-artifacts/
           if-no-files-found: error
       - name: Upload build diagnostics
         if: failure()
