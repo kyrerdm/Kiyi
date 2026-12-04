@@ -3,16 +3,11 @@ import SwiftUI
 struct KiyiLockGlassSurface: View {
     var darkness: Double
     var body: some View {
-        if #available(macOS 26, *) {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(.clear)
-                .glassEffect(.regular.tint(.black.opacity(0.6)), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 26).fill(.black.opacity(0.32 + min(1, max(0, darkness)) * 0.3)))
-        } else {
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 26).fill(.black.opacity(0.48 + min(1, max(0, darkness)) * 0.3)))
-                .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-        }
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        shape.fill(.black.opacity(0.08 + min(1, max(0, darkness)) * 0.20))
+        .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.08), .clear, .black.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.08), .white.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.65))
+        .shadow(color: .black.opacity(0.14), radius: 12, y: 5)
     }
 }
 
@@ -38,7 +33,8 @@ struct KiyiLockClockFace: View {
         VStack(spacing: 4) {
             Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale)))
                 .font(.system(size: max(13, size * 0.18), weight: .medium, design: style == "glass" ? .serif : .default))
-                .foregroundStyle(.white.opacity(0.78)).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.7)
+                .shadow(color: .black.opacity(0.55), radius: 1.5, y: 1)
             Text(time).font(face).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                 .foregroundStyle(style == "glass" ? AnyShapeStyle(LinearGradient(
                     colors: [.white.opacity(0.95), tint.opacity(0.9), .white.opacity(0.55), tint],

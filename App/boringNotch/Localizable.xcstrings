@@ -32126,6 +32126,72 @@
           }
         }
       }
+    },
+    "Özel saati kullanmak için macOS’ta Büyük saati göster ayarını Asla seç. Sistem saatini tekrar kullanmak istersen aynı ayarı geri açabilirsin.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özel saati kullanmak için macOS’ta Büyük saati göster ayarını Asla seç. Sistem saatini tekrar kullanmak istersen aynı ayarı geri açabilirsin."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use the custom clock, set Show large clock to Never in macOS. Enable that setting again to return to the system clock."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um die eigene Uhr zu nutzen, wähle in macOS bei Große Uhr anzeigen die Option Nie. Aktiviere diese Einstellung wieder, um die Systemuhr zu verwenden."
+          }
+        }
+      }
+    },
+    "macOS’un büyük saati açık. İki saatin üst üste gelmemesi için şimdilik sistem saati gösteriliyor.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS’un büyük saati açık. İki saatin üst üste gelmemesi için şimdilik sistem saati gösteriliyor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The macOS large clock is enabled. The system clock is shown for now to prevent overlapping clocks."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die große macOS-Uhr ist aktiviert. Damit sich die Uhren nicht überlagern, wird vorerst die Systemuhr angezeigt."
+          }
+        }
+      }
+    },
+    "macOS saat ayarlarını aç": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS saat ayarlarını aç"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open macOS clock settings"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS-Uhreinstellungen öffnen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

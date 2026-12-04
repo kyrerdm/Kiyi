@@ -11,12 +11,16 @@ private struct Player: View {
     let expanded: Bool
     let light: Bool
     let probes: Probes
+    var thumbnail: CGFloat = 84
+    var isolated = true
+    var onArtwork: () -> Void = {}
     var body: some View {
         KiyiLockPlayerLayout(title: "Geceye Kıyı · Musik am Meer", artist: "kyrerdm · Sanatçı / Artist", expanded: expanded,
-            showArtwork: true, width: geometry.cardWidth, coverSize: geometry.cover, darkness: 0) { size in
-                LinearGradient(colors: [.orange, .pink, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .frame(width:size,height:size).overlay(Image(systemName:"music.note").font(.system(size:40)))
-                    .background(Probe(key:"cover",probes:probes))
+            showArtwork: true, width: geometry.cardWidth, coverSize: geometry.cover, darkness: 0, thumbnailSize: thumbnail) { size in
+                Button(action:onArtwork) {
+                    LinearGradient(colors: [.orange, .pink, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .frame(width:size,height:size).overlay(Image(systemName:"music.note").font(.system(size:20)))
+                }.buttonStyle(.plain).background(Probe(key:"cover",probes:probes))
             } spectrum: { Image(systemName:"waveform") } progress: {
                 HStack { Text("0:38"); Capsule().fill(.white.opacity(0.28)).frame(height:4);Text("−5:00") }
                     .font(.system(size:11).monospacedDigit()).background(Probe(key:"progress",probes:probes))
@@ -27,10 +31,40 @@ private struct Player: View {
                     }
                 }.background(Probe(key:"controls",probes:probes))
             } lyrics: { EmptyView() } status: {
-                Text("100% · AirPods").font(.system(size:11)).frame(height:12)
+                EmptyView()
             }
             .frame(width:geometry.frame.width,height:geometry.frame.height)
-            .background(light ? Color.white : Color.black).environment(\.colorScheme,.dark)
+            .background(isolated ? (light ? Color.white : Color.black) : Color.clear).environment(\.colorScheme,.dark)
+    }
+}
+private struct LockScene: View {
+    let wallpaper: NSImage?
+    @State private var ambient=false
+    private let clockStyle="glass"
+    private let probes=Probes()
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                if let wallpaper, !ambient {
+                    Image(nsImage:wallpaper).resizable().scaledToFill().frame(width:geo.size.width,height:geo.size.height).clipped()
+                } else {
+                    LinearGradient(colors:ambient ? [.indigo,.pink.opacity(0.65),.orange.opacity(0.75)] : [.black,.cyan.opacity(0.6),.indigo],startPoint:.topLeading,endPoint:.bottomTrailing)
+                }
+                KiyiLockClockFace(date:Date(),style:clockStyle,size:96,tint:Color(red:0.65,green:0.85,blue:0.95),locale:Locale(identifier:"tr"))
+                    .frame(width:600,height:180).position(x:geo.size.width/2,y:120)
+                let g=KiyiLockGeometry(screen:CGRect(origin:.zero,size:geo.size),width:360,requestedCover:280,glass:true,expanded:ambient,artwork:true,lyrics:false,status:false,clock:true,offset:0)
+                Player(geometry:g,expanded:ambient,light:false,probes:probes,isolated:false,onArtwork:{withAnimation(.easeInOut(duration:0.25)){ambient.toggle()}})
+                    .position(x:geo.size.width/2,y:geo.size.height*0.66)
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button("Önizlemeyi kapat"){NSApplication.shared.terminate(nil)}
+                    }.padding(14)
+                    Spacer()
+                    Text("Tasarım önizlemesi · Albüm atmosferi için küçük kapağa tıkla").font(.system(size:11)).foregroundStyle(.white.opacity(0.8)).padding(18)
+                }
+            }
+        }.environment(\.colorScheme,.dark)
     }
 }
 @main struct LockPlayerChecks {
@@ -38,11 +72,10 @@ private struct Player: View {
         _ = NSApplication.shared
         if CommandLine.arguments.contains("--show") {
             NSApplication.shared.setActivationPolicy(.accessory)
-            let probes=Probes()
-            let g=KiyiLockGeometry(screen:CGRect(x:0,y:0,width:1390,height:860),width:360,requestedCover:280,glass:true,expanded:true,artwork:true,lyrics:false,status:true,clock:false,offset:0)
-            let window=NSWindow(contentRect:CGRect(x:0,y:0,width:g.frame.width,height:g.frame.height),styleMask:[.titled,.closable],backing:.buffered,defer:false)
-            window.title="Kıyı · Oynatıcı görsel kontrolü"; window.isReleasedWhenClosed=false
-            kiyiInstallLockContent(Player(geometry:g,expanded:true,light:true,probes:probes),in:window)
+            let window=NSWindow(contentRect:CGRect(x:0,y:0,width:920,height:680),styleMask:[.titled,.closable],backing:.buffered,defer:false)
+            window.title="Kıyı · Şeffaf kilit ekranı önizlemesi"; window.isReleasedWhenClosed=false
+            let wallpaper = NSScreen.screens.first.flatMap { NSWorkspace.shared.desktopImageURL(for:$0) }.flatMap { NSImage(contentsOf:$0) }
+            kiyiInstallLockContent(LockScene(wallpaper:wallpaper),in:window)
             window.center();window.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate(ignoringOtherApps:true)
             NSApplication.shared.run()
@@ -50,16 +83,16 @@ private struct Player: View {
         }
         var count = 0
         for screen in [CGSize(width:1024,height:650),CGSize(width:1390,height:860),CGSize(width:1920,height:1080)] {
-            for clock in [false,true] { for expanded in [false,true] { for width:CGFloat in [300,320,480] {
+            for clock in [false,true] { for expanded in [false,true] { for width:CGFloat in [300,320,480] { for thumbnail:CGFloat in [64,84,112] {
                 let g = KiyiLockGeometry(screen:CGRect(origin:.zero,size:screen),width:width,requestedCover:280,glass:true,
-                    expanded:expanded,artwork:true,lyrics:false,status:true,clock:clock,offset:160)
+                    expanded:expanded,artwork:true,lyrics:false,status:true,clock:clock,offset:160,thumbnail:thumbnail)
                 precondition(g.frame.minY >= screen.height * 0.18 - 1)
                 precondition(g.frame.maxY <= screen.height * (clock ? 0.66 : 0.78) + 1)
                 let probes=Probes()
                 let window=NSPanel(contentRect:CGRect(x:-10000,y:-10000,width:g.frame.width,height:g.frame.height),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
                 window.isReleasedWhenClosed=false
                 precondition(window.contentView != nil, "Exercise NSPanel's existing plain content view")
-                let host=kiyiInstallLockContent(Player(geometry:g,expanded:expanded,light:count % 2 == 0,probes:probes),in:window)
+                let host=kiyiInstallLockContent(Player(geometry:g,expanded:expanded,light:count % 2 == 0,probes:probes,thumbnail:thumbnail),in:window)
                 precondition(window.contentView === host)
                 window.orderFrontRegardless(); host.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until:Date().addingTimeInterval(0.04))
@@ -74,7 +107,7 @@ private struct Player: View {
                     try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:CommandLine.arguments[1]+(expanded ? "-expanded.png":"-compact.png")))
                 }
                 window.close();count += 1
-            } } }
+            } } } }
         }
         print("PASS: \(count) actual glass player layouts; controls remain 44 points, artwork yields, no clipping; clock host replaces pre-existing NSPanel content")
     }

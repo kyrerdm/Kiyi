@@ -35,28 +35,20 @@ struct KiyiLockClockPanelView: View {
     }
     var body: some View {
         GeometryReader { geometry in
-            ZStack {
-                // Opaque in the native clock's band; feathered edges blend into the wallpaper.
-                Color(red: 0.035, green: 0.045, blue: 0.055)
-                    .overlay(tint.opacity(0.09))
-                    .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                                .init(color: .black, location: 0.13),
-                                                .init(color: .black, location: 0.86),
-                                                .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-                TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: seconds ? 1 : 60)) { context in
-                    VStack(spacing: 12) {
-                        KiyiLockClockFace(date: context.date, style: style,
-                                          size: min(max(72, geometry.size.height * 0.52), min(140, max(72, size))), tint: tint,
-                                          locale: Locale(identifier: language), seconds: seconds)
-                        if status { KiyiLockStatusRow().frame(maxWidth: 350) }
-                    }.padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }.frame(width: geometry.size.width, height: geometry.size.height)
+            TimelineView(.periodic(from: Date(timeIntervalSince1970: 0), by: seconds ? 1 : 60)) { context in
+                VStack(spacing: 12) {
+                    KiyiLockClockFace(date: context.date, style: style,
+                        size: min(max(72, geometry.size.height * 0.52), min(140, max(72, size))),
+                        tint: tint, locale: Locale(identifier: language), seconds: seconds)
+                    if status { KiyiLockStatusRow().frame(maxWidth: 350) }
+                }.padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }.environment(\.colorScheme, .dark).allowsHitTesting(false)
     }
 }
 
 struct KiyiLockDesignSettings: View {
+    @ObservedObject private var nativeClock = KiyiNativeClock.shared
     @ObservedObject private var music = MusicManager.shared
     @Default(.kiyiLockPlayerStyle) private var player
     @Default(.kiyiLockClockStyle) private var clock
@@ -93,6 +85,12 @@ struct KiyiLockDesignSettings: View {
                 Text("Özel saat macOS 26 ve üzerindeki, en az 650 puan yüksekliğindeki ana ekranda gösterilir. Diğer ekranlarda macOS saati korunur.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            Text("Özel saati kullanmak için macOS’ta Büyük saati göster ayarını Asla seç. Sistem saatini tekrar kullanmak istersen aynı ayarı geri açabilirsin.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if clock != "system" && !nativeClock.available {
+                Text("macOS’un büyük saati açık. İki saatin üst üste gelmemesi için şimdilik sistem saati gösteriliyor.").font(.caption).foregroundStyle(.secondary)
+            }
+            Button("macOS saat ayarlarını aç") { nativeClock.openSettings() }.buttonStyle(.bordered)
             Toggle("Pil ve bağlı kulaklık bilgisini göster", isOn: $status)
             Text("Parola ve Touch ID alanı macOS tarafından yönetilir. Kıyı bu alanı değiştirmez.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

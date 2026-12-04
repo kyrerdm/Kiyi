@@ -134,12 +134,19 @@ Ayarlar → Davranış → Tam ekranda seçeneği varsayılan olarak **Daima giz
 
 Bu algılama ek bir Ekran Kaydı veya Erişilebilirlik izni istemez. Çerçevesiz mod değişimleri yaklaşık yarım saniyede kontrol edilir. Farklı oyun motorları ve çoklu ekran donanımları ayrıca gerçek cihazda doğrulanmalıdır.
 
-## İsteğe bağlı kilit ekranı tasarımları ve geri sayım
+## Kilit ekranı tasarımı ve geri sayım
 
-Ayarlar → Kilit ekranı → Kilit ekranı tasarımı bölümünde **Klasik** veya **Cam** oynatıcı seçilebilir. Cam oynatıcı küçük yatay kapak, parça bilgileri ve cam yüzey kullanır; kapağa tıklayınca büyük kapak ve isteğe bağlı albüm arka planı açılır. Varsayılan oynatıcı ve macOS saati korunur. Saat seçimi **macOS saati / Cam / Sade / Dijital** seçeneklerini sunar. Özel saatin boyutu, albüm/beyaz/vurgu rengi ve saniyeleri ayarlanabilir. Özel saat yalnız macOS 26+ ana ekranda ve en az 650 puan ekran yüksekliğinde gösterilir; fare/klavye odağı almaz. Parola ve Touch ID alanı macOS'a aittir. Küçük ekranlarda macOS saati kullanılır. Bu sürümün özel saati gerçek kilit oturumunda henüz fiziksel olarak doğrulanmadı; masaüstü SwiftUI yerleşimleri ve Universal derleme kontrol edildi.
+Ayarlar → Kilit ekranı bölümünden **Klasik** veya **Cam** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapak düğmesi albüm atmosferini açar/kapatır; ikinci bir büyük kapak veya ikinci oynatıcı eklenmez. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
 
-Ayarlar → **Canlı etkinlikler** bölümündeki geri sayım 1–180 dakika arasında başlatılabilir. Adadaki küçük turuncu göstergeye tıklamak duraklatır/sürdürür; sağ tıklama veya ayarlar üzerinden bitirilebilir. Ses/parlaklık ve bağlantı bildirimleri zamanlayıcıdan önceliklidir. Açık oynatıcıya zorla geçmez. Sayaç uygulama yeniden açıldığında kalan gerçek süreyi korur; kapanmış uygulama sesli alarm vermez.
+Saat tasarımı **macOS / Cam / Sade / Dijital** olabilir. Boyut, renk ve saniyeler yalnız Kıyı ayarlarından yönetilir; kilit ekranında ayar seçicisi yoktur. Özel saat tamamen şeffaftır, duvar kâğıdına siyah bant çizmez. macOS 26+, ana ekran ve en az 650 puan ekran yüksekliği gerekir. Parola ve Touch ID alanı macOS’a aittir.
 
-CI derlemesi macOS 26 çalıştırıcısında, Xcode 26 veya üzeri ve macOS 26+ SDK ile yapılır. Bu derleme aracı gereksinimi, uygulamanın macOS 14 dağıtım hedefini değiştirmez. Başarısız CI derlemelerinde derleyici hataları konsolda, tam log ise Kiyi-build-diagnostics artifact’inde bulunur.
+Özel saat için macOS’un kendi büyük saatini bir kez **Asla** olarak ayarlamak gerekir. Kıyı bu sistem tercihini otomatik değiştirmez. Sistem saati açıkken üst üste iki saat çizmek yerine macOS saatini korur ve ayarlarda gereken adımı gösterir. **macOS saat ayarlarını aç** düğmesi ilgili bölümü açar:
 
-Kilit oynatıcısı küçük ekranlarda kontrolleri ölçeklemez; yalnız büyük kapağı boş alana sığdırır. Cam kartta yazılar ve 44 puanlık düğmeler sabit kalır. Saat penceresi mevcut boş NSPanel içeriğini değiştirerek kurulur; boyut ve renk önizlemesi seçilen ayarı izler. Bu düzen masaüstündeki gerçek SwiftUI test penceresinde incelendi; parola/Touch ID ile gerçek kilit oturumu testi ayrıca yapılmalıdır.
+- macOS 27: Sistem Ayarları → Duvar Kâğıdı → Saat Görünüşü → Büyük saati göster → Asla.
+- macOS 26: Sistem Ayarları → Kilit Ekranı → Büyük saati göster → Asla.
+
+Sistem saatine dönmek için aynı tercihi yeniden aç. Masaüstü önizlemesi, sistem saatine müdahale etmeden özel tasarımı gösterir. Yeni şeffaf kart gerçek masaüstü SwiftUI penceresinde incelendi; gerçek kilit oturumu ve farklı donanım/OS kapsamı ayrıca doğrulanmalıdır.
+
+Ayarlar → **Canlı etkinlikler** bölümündeki geri sayım 1–180 dakika arasında başlatılabilir. Adadaki turuncu göstergeye tıklamak duraklatır/sürdürür; sağ tıklama veya ayarlardan bitirilebilir. Ses/parlaklık ve bağlantı bildirimleri önceliklidir. Sayaç yeniden açılışta kalan gerçek süreyi korur; uygulama kapalıyken sesli alarm vermez.
+
+CI, macOS 26 çalıştırıcısında Xcode 26+ ve macOS 26+ SDK kullanır. Bu araç gereksinimi uygulamanın macOS 14 dağıtım hedefini değiştirmez. Hata halinde derleyici hataları konsolda, tam log Kiyi-build-diagnostics artifact’inde bulunur. CI yüklemesi yalnız hazırlanmış DMG, ZIP ve SHA-256 dosyasını tarar; kurulum klasörünün Applications kısayolunu izlemez.

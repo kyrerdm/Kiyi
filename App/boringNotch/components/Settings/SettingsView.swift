@@ -28,7 +28,10 @@ struct SettingsView: View {
     @Default(.minimumHoverDuration) private var hoverDelay
     @Default(.gestureSensitivity) private var sensitivity
     @Default(.quickShareProvider) private var shareProvider
+    @Default(.kiyiGlassCoverSize) private var glassLockCover
     @Default(.adaLockCoverSize) private var lockCover
+    @Default(.kiyiGlassCardWidth) private var glassLockWidth
+    @Default(.kiyiLockPlayerStyle) private var lockPlayerStyle
     @Default(.adaLockCardWidth) private var lockWidth
     @Default(.adaLockOpacity) private var lockOpacity
     @Default(.kiyiLockPauseDelay) private var lockPauseDelay
@@ -273,8 +276,8 @@ struct SettingsView: View {
                 Defaults.Toggle(key: .adaLockArtwork) { Text("Albüm kapağı") }
                 Defaults.Toggle(key: .adaLockArtworkBackdrop) { Text("Kapak büyüyünce bulanık arka plan") }
                 Defaults.Toggle(key: .adaLockLyrics) { Text("Şarkı sözleri") }
-                AdaSettingSlider("Kapak boyutu", value: $lockCover, range: 120...280, step: 5)
-                AdaSettingSlider("Kart genişliği", value: $lockWidth, range: 300...480, step: 5)
+                AdaSettingSlider("Kapak boyutu", value: lockPlayerStyle == "glass" ? $glassLockCover : $lockCover, range: lockPlayerStyle == "glass" ? 64...112 : 120...280, step: lockPlayerStyle == "glass" ? 4 : 5)
+                AdaSettingSlider("Kart genişliği", value: lockPlayerStyle == "glass" ? $glassLockWidth : $lockWidth, range: 300...480, step: 5)
                 AdaSettingSlider("Kart koyuluğu", value: $lockOpacity, range: 0...1, step: 0.05, percent: true)
                 AdaSettingSlider("Dikey konum", value: $lockVerticalOffset, range: -160...160, step: 5)
                 Text("Eksi değerler kartı yukarı, artı değerler aşağı taşır.").font(.callout).foregroundStyle(.secondary)

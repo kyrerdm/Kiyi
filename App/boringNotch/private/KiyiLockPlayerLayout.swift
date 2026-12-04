@@ -10,6 +10,7 @@ struct KiyiLockPlayerLayout<Artwork: View, Spectrum: View, Progress: View, Contr
     var width: CGFloat
     var coverSize: CGFloat
     var darkness: Double
+    var thumbnailSize: CGFloat = 84
     @ViewBuilder var artwork: (_ size: CGFloat) -> Artwork
     @ViewBuilder var spectrum: () -> Spectrum
     @ViewBuilder var progress: () -> Progress
@@ -17,29 +18,25 @@ struct KiyiLockPlayerLayout<Artwork: View, Spectrum: View, Progress: View, Contr
     @ViewBuilder var lyrics: () -> Lyrics
     @ViewBuilder var status: () -> Status
     var body: some View {
+        let thumbnail = min(112, max(64, thumbnailSize))
         VStack(spacing: 14) {
-            if expanded && showArtwork {
-                artwork(coverSize).frame(width: coverSize, height: coverSize)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
-            }
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
-                    if showArtwork && !expanded {
-                        artwork(60).frame(width: 60, height: 60)
+                    if showArtwork {
+                        artwork(thumbnail).frame(width: thumbnail, height: thumbnail)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                        Text(artist).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.82)).lineLimit(1)
+                        Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1).shadow(color: .black.opacity(0.7), radius: 1.5, y: 1)
+                        Text(artist).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1).shadow(color: .black.opacity(0.7), radius: 1.5, y: 1)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     spectrum().frame(width: 22, height: 18).foregroundStyle(.white.opacity(0.85))
-                }.frame(height: 60)
-                progress().frame(height: 24)
-                controls().frame(height: 44).font(.system(size: 23, weight: .semibold))
+                }.frame(height: showArtwork ? thumbnail : 60).padding(.leading, showArtwork ? -4 : 0)
+                progress().shadow(color: .black.opacity(0.55), radius: 1, y: 1).frame(height: 24)
+                controls().shadow(color: .black.opacity(0.6), radius: 1.5, y: 1).frame(height: 44).font(.system(size: 23, weight: .semibold))
                 lyrics()
                 status()
-            }.padding(20).frame(width: width)
+            }.padding(16).frame(width: width)
                 .background(KiyiLockGlassSurface(darkness: darkness))
         }.foregroundStyle(.white).tint(.white)
     }
