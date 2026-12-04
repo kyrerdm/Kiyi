@@ -23,9 +23,11 @@ jobs:
         run: bash scripts/release.sh
       - name: Regression checks
         run: KIYI_TEST_APP="$PWD/build/ReleaseDerived/Build/Products/Release/Kıyı.app" bash scripts/test.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
+        timeout-minutes: 5
         with:
           name: Kiyi-universal
+          compression-level: 0
           path: |
             build/releases/**/*.dmg
             build/releases/**/*.zip
@@ -33,7 +35,8 @@ jobs:
           if-no-files-found: error
       - name: Upload build diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
+        timeout-minutes: 2
         with:
           name: Kiyi-build-diagnostics
           path: build/release-build.log
