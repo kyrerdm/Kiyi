@@ -136,7 +136,7 @@ Bu algılama ek bir Ekran Kaydı veya Erişilebilirlik izni istemez. Çerçevesi
 
 ## Kilit ekranı tasarımı ve geri sayım
 
-Ayarlar → Kilit ekranı bölümünden **Klasik** veya **Cam** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapak düğmesi albüm atmosferini açar/kapatır; ikinci bir büyük kapak veya ikinci oynatıcı eklenmez. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
+Ayarlar → Kilit ekranı bölümünden **Klasik** veya **Cam** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapağa tıklanınca kapak kartın üstünde büyür ve albüm atmosferi açılır; küçük kopyası kaldırılır. Büyük kapağa yeniden tıklanınca yatay karta dönülür. Kart, Touch ID alanından uzak tutularak ekranın orta bölgesine yerleşir. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
 
 Saat tasarımı **macOS / Cam / Sade / Dijital** olabilir. Boyut, renk ve saniyeler yalnız Kıyı ayarlarından yönetilir; kilit ekranında ayar seçicisi yoktur. Özel saat tamamen şeffaftır, duvar kâğıdına siyah bant çizmez. macOS 26+, ana ekran ve en az 650 puan ekran yüksekliği gerekir. Parola ve Touch ID alanı macOS’a aittir.
 
