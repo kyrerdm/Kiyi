@@ -5,12 +5,12 @@
     <link>https://github.com/kyrerdm/Kiyi</link>
     <description>Signed Kıyı updates</description>
     <item>
-      <title>Kıyı 2.7.17</title>
-      <pubDate>Fri, 04 Dec 2026 13:27:42 GMT</pubDate>
-      <sparkle:version>285</sparkle:version>
-      <sparkle:shortVersionString>2.7.17</sparkle:shortVersionString>
+      <title>Kıyı 2.7.18</title>
+      <pubDate>Fri, 04 Dec 2026 13:49:37 GMT</pubDate>
+      <sparkle:version>286</sparkle:version>
+      <sparkle:shortVersionString>2.7.18</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kyrerdm/Kiyi/releases/download/v2.7.17/Kiyi-2.7.17-universal.dmg" length="12799545" type="application/octet-stream" sparkle:edSignature="WIF8IBgxZIFaeQEmZcpqVXyLY+QqJKqsIoaC0Asw1TzKNlR7AVnYhww3ctTEjAJ9CZZSacEma8i0bavDNR17Bw==" />
+      <enclosure url="https://github.com/kyrerdm/Kiyi/releases/download/v2.7.18/Kiyi-2.7.18-universal.dmg" length="12800897" type="application/octet-stream" sparkle:edSignature="Qn/jILlCOaXkh/Ek25IaZeYxu/FehMQ3qHqhPYhBwfn+N0/rBU1lJb9BUpeZKJJqcz9+8m57uog/iGOrd8paBg==" />
     </item>
   </channel>
 </rss>
