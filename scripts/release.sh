@@ -10,7 +10,13 @@ xcodebuild -project App/boringNotch.xcodeproj -scheme boringNotch \
   -configuration Release -destination 'generic/platform=macOS' \
   -derivedDataPath "$kiyi_derived" -clonedSourcePackagesDirPath build/SourcePackages \
   ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual ENABLE_HARDENED_RUNTIME=NO \
-  build > build/release-build.log 2>&1 || { tail -n 60 build/release-build.log; exit 1; }
+  build > build/release-build.log 2>&1 || {
+  # Keep the first compiler diagnostics visible; the final build summary often
+  # pushes the actual errors out of a short log tail.
+  grep -n -m 20 -E 'error:|fatal error:' build/release-build.log || true
+  tail -n 60 build/release-build.log
+  exit 1
+}
 kiyi_app="$kiyi_derived/Build/Products/Release/Kıyı.app"
 python3 scripts/verify-release.py "$kiyi_app"
 kiyi_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$kiyi_app/Contents/Info.plist")

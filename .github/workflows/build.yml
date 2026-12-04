@@ -7,11 +7,18 @@ permissions:
   contents: read
 jobs:
   universal:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Show toolchain
-        run: xcodebuild -version
+        run: |
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          sdk_major=$(xcrun --sdk macosx --show-sdk-version | cut -d. -f1)
+          if [ "$sdk_major" -lt 26 ]; then
+            echo "::error::Kiyi requires Xcode 26+ with the macOS 26+ SDK to compile its optional glass UI."
+            exit 1
+          fi
       - name: Universal Release and distribution checks
         run: bash scripts/release.sh
       - name: Regression checks
@@ -24,3 +31,10 @@ jobs:
             build/releases/**/*.zip
             build/releases/**/SHA256SUMS.txt
           if-no-files-found: error
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kiyi-build-diagnostics
+          path: build/release-build.log
+          if-no-files-found: ignore
