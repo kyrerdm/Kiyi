@@ -78,7 +78,7 @@ struct KiyiLockDesignSettings: View {
             }
             if clock != "system" {
                 KiyiLockClockFace(date: Date(timeIntervalSince1970: 1780758240), style: clock,
-                                  size: 64, tint: .cyan.opacity(0.8), locale: Locale(identifier: language), seconds: seconds)
+                                  size: 64, tint: color == "white" ? .white : color == "accent" ? .effectiveAccent : .cyan.opacity(0.8), locale: Locale(identifier: language), seconds: seconds)
                     .padding(20).frame(maxWidth: .infinity)
                     .background(RoundedRectangle(cornerRadius: 18).fill(.black.opacity(0.85)))
                     .accessibilityLabel("Saat önizlemesi")

@@ -797,7 +797,7 @@ struct AdaLockCard: View {
             Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
                 .frame(maxWidth: .infinity, minHeight: 28).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityLabel(label)
+        .buttonStyle(.plain).accessibilityLabel(KiyiL(label))
     }
 }
 

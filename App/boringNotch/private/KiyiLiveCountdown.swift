@@ -111,7 +111,7 @@ struct KiyiCountdownSettings: View {
                 HStack {
                     Text(countdown.text).font(.system(.title2, design: .rounded).monospacedDigit())
                     Spacer()
-                    Button(countdown.state.isRunning ? "Duraklat" : "Sürdür") { countdown.togglePause() }
+                    Button(KiyiL(countdown.state.isRunning ? "Duraklat" : "Sürdür")) { countdown.togglePause() }
                     Button("Bitir") { countdown.stop() }
                 }
             }
