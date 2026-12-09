@@ -50,20 +50,9 @@ swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
 build/checks/countdown-checks
 if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
   swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
-    App/boringNotch/private/KiyiLockVisuals.swift App/boringNotch/private/KiyiLockHosting.swift Tests/LockDesignChecks.swift \
-    -o build/checks/lock-design-checks
-  build/checks/lock-design-checks "$PWD/build/checks/lock-clock"
-fi
-if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
-  swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
     App/boringNotch/private/KiyiLockVisuals.swift App/boringNotch/private/KiyiLockPlayerLayout.swift \
     App/boringNotch/private/KiyiLockGeometry.swift App/boringNotch/private/KiyiLockHosting.swift \
-    App/boringNotch/private/KiyiNativeClock.swift \
     Tests/LockPlayerChecks.swift -o build/checks/lock-player-checks
   build/checks/lock-player-checks "$PWD/build/checks/lock-player"
 fi
 
-swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
-  App/boringNotch/private/KiyiNativeClock.swift Tests/NativeClockChecks.swift \
-  -o build/checks/native-clock-checks
-build/checks/native-clock-checks

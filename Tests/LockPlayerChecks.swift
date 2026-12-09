@@ -40,7 +40,6 @@ private struct Player: View {
 private struct LockScene: View {
     let wallpaper: NSImage?
     @State private var ambient=false
-    private let clockStyle="glass"
     private let probes=Probes()
     var body: some View {
         GeometryReader { geo in
@@ -50,9 +49,7 @@ private struct LockScene: View {
                 } else {
                     LinearGradient(colors:ambient ? [.indigo,.pink.opacity(0.65),.orange.opacity(0.75)] : [.black,.cyan.opacity(0.6),.indigo],startPoint:.topLeading,endPoint:.bottomTrailing)
                 }
-                KiyiLockClockFace(date:Date(),style:clockStyle,size:96,tint:Color(red:0.65,green:0.85,blue:0.95),locale:Locale(identifier:"tr"))
-                    .frame(width:600,height:180).position(x:geo.size.width/2,y:120)
-                let g=KiyiLockGeometry(screen:CGRect(origin:.zero,size:geo.size),width:360,requestedCover:280,glass:true,expanded:ambient,artwork:true,lyrics:false,status:false,clock:true,offset:0)
+                let g=KiyiLockGeometry(screen:CGRect(origin:.zero,size:geo.size),width:360,requestedCover:280,glass:true,expanded:ambient,artwork:true,lyrics:false,offset:0)
                 Player(geometry:g,expanded:ambient,light:false,probes:probes,isolated:false,onArtwork:{withAnimation(.easeInOut(duration:0.25)){ambient.toggle()}})
                     .position(x:g.frame.midX,y:geo.size.height-g.frame.midY)
                 VStack {
@@ -83,11 +80,11 @@ private struct LockScene: View {
         }
         var count = 0
         for screen in [CGSize(width:1024,height:650),CGSize(width:1390,height:860),CGSize(width:1920,height:1080)] {
-            for clock in [false,true] { for expanded in [false,true] { for width:CGFloat in [300,320,480] { for thumbnail:CGFloat in [64,84,112] { for offset:CGFloat in [0,160] {
+            for expanded in [false,true] { for width:CGFloat in [300,320,480] { for thumbnail:CGFloat in [64,84,112] { for offset:CGFloat in [0,160] {
                 let g = KiyiLockGeometry(screen:CGRect(origin:.zero,size:screen),width:width,requestedCover:280,glass:true,
-                    expanded:expanded,artwork:true,lyrics:false,status:true,clock:clock,offset:offset,thumbnail:thumbnail)
+                    expanded:expanded,artwork:true,lyrics:false,offset:offset,thumbnail:thumbnail)
                 precondition(g.frame.minY >= screen.height * 0.26 - 1, "Touch ID area must remain clear")
-                precondition(g.frame.maxY <= screen.height * (clock ? 0.72 : 0.78) + 1)
+                precondition(g.frame.maxY <= screen.height * 0.72 + 1)
                 if expanded { precondition(g.cover > thumbnail, "Expanded artwork must visibly grow") }
                 if !expanded && offset == 0 { precondition(abs(g.frame.midY - screen.height * 0.49) < 1) }
                 let probes=Probes()
@@ -103,14 +100,14 @@ private struct LockScene: View {
                 for (name,rect) in rects { precondition(host.bounds.insetBy(dx:-1,dy:-1).contains(rect),"Overflow \(screen) \(name) \(rect)") }
                 precondition(!rects["progress"]!.intersects(rects["controls"]!))
                 if expanded { precondition(rects["cover"]!.height > 0); precondition(!rects["cover"]!.intersects(rects["controls"]!)) }
-                if screen.width==1390, width==320, !clock, CommandLine.arguments.count>1,
+                if screen.width==1390, width==320, CommandLine.arguments.count>1,
                    let bitmap=host.bitmapImageRepForCachingDisplay(in:host.bounds) {
                     host.cacheDisplay(in:host.bounds,to:bitmap)
                     try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:CommandLine.arguments[1]+(expanded ? "-expanded.png":"-compact.png")))
                 }
                 window.close();count += 1
-            } } } } }
+            } } } }
         }
-        print("PASS: \(count) actual glass player layouts; controls remain 44 points, artwork yields, no clipping; clock host replaces pre-existing NSPanel content")
+        print("PASS: \(count) actual glass player layouts; controls remain 44 points, artwork yields, no clipping; media host replaces pre-existing NSPanel content")
     }
 }

@@ -15,11 +15,6 @@ extension Defaults.Keys {
     static let kiyiGlassCoverSize = Key<Double>("kiyiGlassCoverSize", default: 84)
     static let kiyiGlassCardWidth = Key<Double>("kiyiGlassCardWidth", default: 360)
     static let kiyiLockPlayerStyle = Key<String>("kiyiLockPlayerStyle", default: "classic")
-    static let kiyiLockClockStyle = Key<String>("kiyiLockClockStyle", default: "system")
-    static let kiyiLockClockSize = Key<Double>("kiyiLockClockSize", default: 112)
-    static let kiyiLockClockColor = Key<String>("kiyiLockClockColor", default: "artwork")
-    static let kiyiLockClockSeconds = Key<Bool>("kiyiLockClockSeconds", default: false)
-    static let kiyiLockStatus = Key<Bool>("kiyiLockStatus", default: true)
     static let kiyiTimerIslandEnabled = Key<Bool>("kiyiTimerIslandEnabled", default: true)
     static let kiyiDesign = Key<String>("kiyiDesign", default: "classic")
     static let kiyiFlowWidth = Key<Double>("kiyiFlowWidth", default: 640)
@@ -71,9 +66,6 @@ private final class AdaLockExpansion: ObservableObject {
     private let log = Logger(subsystem: "local.kayra.adanotch", category: "LockCard")
     private var panel: AdaPassivePanel?
     private var previewPanel: AdaPassivePanel?
-    private var clockPanel: AdaPassivePanel?
-    private var previewClock: AdaPassivePanel?
-    private var clockBridge: LockBridge?
     private var backdrop: AdaPassivePanel?
     private var previewBackdrop: AdaPassivePanel?
     private let expansion = AdaLockExpansion()
@@ -91,10 +83,6 @@ private final class AdaLockExpansion: ObservableObject {
 
     func start() {
         let music = MusicManager.shared
-        updateClock(preview: false)
-        KiyiNativeClock.shared.$nativeClockVisible.removeDuplicates()
-            .dropFirst().receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refresh() }.store(in: &subscriptions)
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -103,8 +91,7 @@ private final class AdaLockExpansion: ObservableObject {
                 self.schedulePresentation()
             }
         }
-        Defaults.publisher(keys: .kiyiLockPlayerStyle, .kiyiLockClockStyle, .kiyiLockClockSize,
-                           .kiyiLockClockColor, .kiyiLockClockSeconds, .kiyiLockStatus, .kiyiGlassCardWidth, .kiyiGlassCoverSize, options: [])
+        Defaults.publisher(keys: .kiyiLockPlayerStyle, .kiyiGlassCardWidth, .kiyiGlassCoverSize, options: [])
             .receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }.store(in: &subscriptions)
         Defaults.publisher(keys: .adaLockMusic, .adaLockArtwork, .adaLockLyrics, .adaLockCoverSize,
                            .adaLockCardWidth, .adaLockHideIdle, .adaLockArtworkBackdrop, .hideFromScreenRecording,
@@ -129,10 +116,8 @@ private final class AdaLockExpansion: ObservableObject {
         retry?.cancel()
         dismissPreview()
         if value {
-            updateClock(preview: false, reattach: true)
             schedulePresentation()
         } else {
-            dismissClock(preview: false)
             dismissLockCard()
         }
     }
@@ -151,8 +136,6 @@ private final class AdaLockExpansion: ObservableObject {
     }
 
     func refresh() {
-        updateClock(preview: false)
-        if previewPanel?.isVisible == true { updateClock(preview: true) }
         updatePlaybackPolicy()
         if locked { present(preview: false) }
         if previewPanel?.isVisible == true { present(preview: true) }
@@ -225,7 +208,6 @@ private final class AdaLockExpansion: ObservableObject {
 
     private func dismissPreview() {
         previewTimeout?.cancel()
-        dismissClock(preview: true)
         previewPanel?.orderOut(nil)
         previewPanel = nil
         previewExpansion.expanded = false
@@ -292,13 +274,11 @@ private final class AdaLockExpansion: ObservableObject {
         let geometry = KiyiLockGeometry(screen: screen.frame, width: glass ? Defaults[.kiyiGlassCardWidth] : Defaults[.adaLockCardWidth],
             requestedCover: Defaults[.adaLockCoverSize], glass: glass, expanded: state.expanded,
             artwork: Defaults[.adaLockArtwork], lyrics: Defaults[.adaLockLyrics],
-            status: Defaults[.kiyiLockStatus], clock: Defaults[.kiyiLockClockStyle] != "system",
             offset: Defaults[.kiyiLockVerticalOffset], thumbnail: Defaults[.kiyiGlassCoverSize])
         let frame = geometry.frame
         let width = frame.width
         let height = frame.height
         let scale: CGFloat = 1
-        updateClock(preview: preview, reattach: reattach)
 
         let existing = preview ? previewPanel : panel
         let window = existing ?? makePanel(preview: preview)
@@ -439,43 +419,6 @@ private final class AdaLockExpansion: ObservableObject {
         }
     }
 
-    private func updateClock(preview: Bool, reattach: Bool = false) {
-        let style = Defaults[.kiyiLockClockStyle]
-        let custom: Bool
-        if #available(macOS 26, *) {
-            custom = ["glass", "simple", "digital"].contains(style) && (NSScreen.screens.first?.frame.height ?? 0) >= 650
-        } else { custom = false }
-        let visibilityReady: Bool
-        if !preview {
-            if custom { visibilityReady = KiyiNativeClock.shared.activate() }
-            else { KiyiNativeClock.shared.stopWatching(); visibilityReady = true }
-        } else { visibilityReady = true }
-        guard visibilityReady, #available(macOS 26, *), ["glass", "simple", "digital"].contains(style),
-              preview || locked, let screen = NSScreen.screens.first,
-              screen.frame.height >= 650 else { dismissClock(preview: preview); return }
-        let frame = CGRect(x: screen.frame.minX, y: screen.frame.maxY - min(310, screen.frame.height * 0.32),
-                           width: screen.frame.width, height: min(310, screen.frame.height * 0.32))
-        let existing = preview ? previewClock : clockPanel
-        let window = existing ?? makePanel(preview: preview)
-        window.ignoresMouseEvents = true
-        window.level = preview ? .floating : .init(rawValue: Int(Int32.max) - 1)
-        window.sharingType = Defaults[.hideFromScreenRecording] && !preview ? .none : .readOnly
-        kiyiInstallLockContent(KiyiLockClockPanelView(), in: window)
-        if window.frame != frame { window.setFrame(frame, display: true) }
-        if !preview {
-            if clockBridge == nil { clockBridge = LockBridge() }
-            guard clockBridge != nil else { return }
-            if existing == nil || reattach { guard clockBridge?.show(window) == true else { return } }
-        }
-        window.orderFrontRegardless()
-        if preview { previewClock = window } else { clockPanel = window }
-    }
-
-    private func dismissClock(preview: Bool) {
-        if preview { previewClock?.orderOut(nil); previewClock = nil }
-        else { clockPanel?.orderOut(nil); clockPanel = nil; clockBridge?.hide() }
-    }
-
     private func makePanel(preview: Bool) -> AdaPassivePanel {
         let window = AdaPassivePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                      backing: .buffered, defer: false)
@@ -511,7 +454,7 @@ private final class AdaLockArtworkBackdrop: NSView {
         visibility.locations = [0, 0.18, 0.35, 0.58, 0.73, 0.90, 1]
         // Let the real macOS clock and authentication controls remain visible.
         visibility.colors = (preview ? [1, 1, 1, 1, 1, 1, 1] : Defaults[.kiyiLockPlayerStyle] == "glass"
-            ? (Defaults[.kiyiLockClockStyle] == "system" ? [0.15, 0.35, 0.96, 1, 0.96, 0.18, 0.08] : [1, 1, 1, 1, 0.96, 0.18, 0.08])
+            ? [0.15, 0.35, 0.96, 1, 0.96, 0.18, 0.08]
             : [0.23, 0.23, 0.92, 1, 0.88, 0.18, 0.18])
             .map { NSColor.white.withAlphaComponent($0).cgColor }
         imageLayer.mask = visibility

@@ -138,14 +138,7 @@ Bu algılama ek bir Ekran Kaydı veya Erişilebilirlik izni istemez. Çerçevesi
 
 Ayarlar → Kilit ekranı bölümünden **Klasik** veya **Cam** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapağa tıklanınca kapak kartın üstünde büyür ve albüm atmosferi açılır; küçük kopyası kaldırılır. Büyük kapağa yeniden tıklanınca yatay karta dönülür. Kart, Touch ID alanından uzak tutularak ekranın orta bölgesine yerleşir. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
 
-Saat tasarımı **macOS / Cam / Sade / Dijital** olabilir. Boyut, renk ve saniyeler yalnız Kıyı ayarlarından yönetilir; kilit ekranında ayar seçicisi yoktur. Özel saat tamamen şeffaftır, duvar kâğıdına siyah bant çizmez. macOS 26+, ana ekran ve en az 650 puan ekran yüksekliği gerekir. Parola ve Touch ID alanı macOS’a aittir.
-
-Özel saat için macOS’un kendi büyük saatini bir kez **Asla** olarak ayarlamak gerekir. Kıyı bu sistem tercihini otomatik değiştirmez. Sistem saati açıkken üst üste iki saat çizmek yerine macOS saatini korur ve ayarlarda gereken adımı gösterir. **macOS saat ayarlarını aç** düğmesi ilgili bölümü açar:
-
-- macOS 27: Sistem Ayarları → Duvar Kâğıdı → Saat Görünüşü → Büyük saati göster → Asla.
-- macOS 26: Sistem Ayarları → Kilit Ekranı → Büyük saati göster → Asla.
-
-Sistem saatine dönmek için aynı tercihi yeniden aç. Masaüstü önizlemesi, sistem saatine müdahale etmeden özel tasarımı gösterir. Yeni şeffaf kart gerçek masaüstü SwiftUI penceresinde incelendi; gerçek kilit oturumu ve farklı donanım/OS kapsamı ayrıca doğrulanmalıdır.
+Kıyı kilit ekranına yalnız medya oynatıcısı ekler; özel saat, tarih veya ek durum paneli çizmez. macOS’un özgün saati ve kimlik doğrulama alanı korunur. Daha önce özel saat için sistem saatini kapattıysan Sistem Ayarları’ndaki **Büyük saati göster** seçeneğini yeniden etkinleştir. Kıyı bu sistem tercihini değiştirmez.
 
 Ayarlar → **Canlı etkinlikler** bölümündeki geri sayım 1–180 dakika arasında başlatılabilir. Adadaki turuncu göstergeye tıklamak duraklatır/sürdürür; sağ tıklama veya ayarlardan bitirilebilir. Ses/parlaklık ve bağlantı bildirimleri önceliklidir. Sayaç yeniden açılışta kalan gerçek süreyi korur; uygulama kapalıyken sesli alarm vermez.
 

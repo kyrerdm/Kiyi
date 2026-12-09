@@ -6,11 +6,11 @@ struct KiyiLockGeometry {
     let cardWidth: CGFloat
     let contentHeight: CGFloat
     init(screen: CGRect, width: CGFloat, requestedCover: CGFloat, glass: Bool,
-         expanded: Bool, artwork: Bool, lyrics: Bool, status: Bool, clock: Bool, offset: CGFloat, thumbnail: CGFloat = 84) {
+         expanded: Bool, artwork: Bool, lyrics: Bool, offset: CGFloat, thumbnail: CGFloat = 84) {
         cardWidth = min(480, max(300, width.isFinite ? width : 320))
         // Leave the lower quarter to macOS authentication, including Touch ID.
         let bottom = screen.minY + screen.height * (glass ? 0.26 : 0.18)
-        let top = screen.minY + screen.height * (clock ? 0.72 : 0.78)
+        let top = screen.minY + screen.height * 0.72
         let available = max(1, top - bottom)
         let thumbnail = min(112, max(64, thumbnail.isFinite ? thumbnail : 84))
         let header: CGFloat = artwork && !expanded ? thumbnail : (expanded ? 36 : 60)
