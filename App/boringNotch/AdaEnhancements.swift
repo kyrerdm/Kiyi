@@ -93,6 +93,9 @@ private final class AdaLockExpansion: ObservableObject {
         }
         Defaults.publisher(keys: .kiyiLockPlayerStyle, .kiyiGlassCardWidth, .kiyiGlassCoverSize, options: [])
             .receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }.store(in: &subscriptions)
+        Defaults.publisher(keys: .kiyiMatrixWidth, .kiyiMatrixHeight, .kiyiMatrixFont, .kiyiMatrixTextSize, .kiyiMatrixDotPitch,
+                           .kiyiMatrixGlow, .kiyiMatrixTextColor, .kiyiMatrixAccentColor, .kiyiMatrixColorArtwork, .kiyiMatrixLyricLines, options: [])
+            .receive(on: DispatchQueue.main).sink { [weak self] in self?.refresh() }.store(in: &subscriptions)
         Defaults.publisher(keys: .adaLockMusic, .adaLockArtwork, .adaLockLyrics, .adaLockCoverSize,
                            .adaLockCardWidth, .adaLockHideIdle, .adaLockArtworkBackdrop, .hideFromScreenRecording,
                            .kiyiLockHidePaused, .kiyiLockKeepAwake, .kiyiLockVerticalOffset, options: [])
@@ -275,7 +278,9 @@ private final class AdaLockExpansion: ObservableObject {
             requestedCover: Defaults[.adaLockCoverSize], glass: glass, expanded: state.expanded,
             artwork: Defaults[.adaLockArtwork], lyrics: Defaults[.adaLockLyrics],
             offset: Defaults[.kiyiLockVerticalOffset], thumbnail: Defaults[.kiyiGlassCoverSize])
-        let frame = geometry.frame
+        let matrix = Defaults[.kiyiLockPlayerStyle] == "matrix"
+        let frame = matrix ? KiyiMatrixGeometry(screen: screen.frame, width: Defaults[.kiyiMatrixWidth], lyrics: Defaults[.adaLockLyrics],
+            offset: Defaults[.kiyiLockVerticalOffset], heightFactor: Defaults[.kiyiMatrixHeight]).frame : geometry.frame
         let width = frame.width
         let height = frame.height
         let scale: CGFloat = 1
@@ -293,7 +298,7 @@ private final class AdaLockExpansion: ObservableObject {
             }
         }
         let root = AdaLockPresentation(preview: preview, width: width, height: height, scale: scale,
-                                       expansion: state, coverSize: geometry.cover, cardWidth: geometry.cardWidth) { [weak self] in self?.toggleArtwork(preview: preview) }
+                                       expansion: state, coverSize: geometry.cover, cardWidth: matrix ? frame.width : geometry.cardWidth) { [weak self] in self?.toggleArtwork(preview: preview) }
         if let host = window.contentView as? NSHostingView<AdaLockPresentation> {
             if window.frame.size != frame.size || host.rootView.width != width || host.rootView.height != height {
                 host.rootView = root
@@ -557,13 +562,65 @@ struct AdaLockCard: View {
     @State private var isScrubbing = false
     @State private var draft: Double?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var matrixHovered = false
+    @State private var matrixAnimationStart = Date()
+    @Default(.kiyiMatrixFont) private var matrixFont
+    @Default(.kiyiMatrixTextSize) private var matrixTextSize
+    @Default(.kiyiMatrixDotPitch) private var matrixDotPitch
+    @Default(.kiyiMatrixGlow) private var matrixGlow
+    @Default(.kiyiMatrixTextColor) private var matrixTextColor
+    @Default(.kiyiMatrixAccentColor) private var matrixAccentColor
+    @Default(.kiyiMatrixColorArtwork) private var matrixColorArtwork
+    @Default(.kiyiMatrixLyricLines) private var matrixLyricLines
+
     private var hasTrack: Bool { music.hasLockTrack }
     private var demo: Bool { preview && !hasTrack }
     private var duration: Double { hasTrack ? music.songDuration : demo ? 225 : 0 }
 
     var body: some View {
         Group {
-            if playerStyle == "glass" { glassPlayer } else { classicPlayer }
+            if playerStyle == "matrix" { matrixPlayer } else if playerStyle == "glass" { glassPlayer } else { classicPlayer }
+        }
+    }
+
+    private var matrixOptions: KiyiMatrixOptions {
+        KiyiMatrixOptions(font: matrixFont, textSize: matrixTextSize, dotPitch: matrixDotPitch, glow: matrixGlow,
+            textColor: KiyiMatrixPreferences.color(matrixTextColor, fallback: .white), accentColor: KiyiMatrixPreferences.color(matrixAccentColor, fallback: .green),
+            colorArtwork: matrixColorArtwork, lyricLines: matrixLyricLines)
+    }
+
+    private var matrixPlayer: some View {
+        TimelineView(.periodic(from: .now, by: music.isPlaying && !reduceMotion ? 0.2 : 1)) { context in
+            let elapsed = playbackTime(at: context.date)
+            let track = KiyiMatrixTrack(title: hasTrack ? music.songTitle : demo ? "GECEYE KIYI" : KiyiL("Müzik bekleniyor"),
+                artist: hasTrack ? music.artistName : demo ? "KIYI" : "",
+                artwork: hasTrack && !music.usingAppIconForArtwork && music.albumArt !== defaultImage ? music.albumArt : nil,
+                elapsed: elapsed, duration: duration, playing: demo || music.isPlaying, lyrics: music.syncedLyrics,
+                plainLyrics: demo ? KiyiL("Şarkı sözleri burada görünür") : music.currentLyrics, loading: music.isFetchingLyrics,
+                emptyLyrics: KiyiL("Eşzamanlı söz bulunamadı"), loadingLyrics: KiyiL("Sözler yükleniyor…"))
+            KiyiMatrixDisplay(track:track,options:matrixOptions,lyrics:showLyrics,artwork:showArtwork,
+                              phase: reduceMotion ? 0 : max(0,context.date.timeIntervalSince(matrixAnimationStart)), onSeek: hasTrack ? { music.seek(to:$0) } : nil)
+                .clipShape(RoundedRectangle(cornerRadius:20,style:.continuous))
+                .overlay(RoundedRectangle(cornerRadius:20).strokeBorder(.white.opacity(0.09),lineWidth:1))
+                .overlay(alignment:.bottom) {
+                    HStack(spacing:12) {
+                        Button { music.toggleFavoriteTrack() } label: {
+                            Image(systemName: music.isFavoriteTrack ? "heart.fill" : "heart").frame(minWidth:44,minHeight:44)
+                        }.disabled(!music.canFavoriteTrack).accessibilityLabel(KiyiL("Beğen"))
+                        glassTransport("Önceki parça",symbol:"backward.fill",action:music.previousTrack)
+                        glassTransport(music.isPlaying ? "Duraklat" : "Oynat",symbol:music.isPlaying ? "pause.fill" : "play.fill",action:music.playPause)
+                        glassTransport("Sonraki parça",symbol:"forward.fill",action:music.nextTrack)
+                        Button { Defaults[.adaLockLyrics].toggle() } label: {
+                            Image(systemName:"quote.bubble").frame(minWidth:44,minHeight:44)
+                        }.accessibilityLabel(KiyiL("Şarkı sözleri")).tint(showLyrics ? Color(nsColor:matrixOptions.accentColor) : .white)
+                    }.font(.system(size:18)).foregroundStyle(.white).padding(.horizontal,20)
+                        .background(.black.opacity(0.92)).clipShape(Capsule()).padding(8)
+                        .opacity(matrixHovered ? 1 : 0).allowsHitTesting(matrixHovered)
+                }
+                .onHover { matrixHovered = $0 }
+                .onChange(of: music.songTitle + music.artistName) { _,_ in matrixAnimationStart = Date() }
+                .shadow(color:.black.opacity(0.25),radius:14,y:6)
         }
     }
 

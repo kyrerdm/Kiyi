@@ -56,3 +56,10 @@ if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
   build/checks/lock-player-checks "$PWD/build/checks/lock-player"
 fi
 
+
+if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
+  swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+    App/boringNotch/private/KiyiMatrixRenderer.swift App/boringNotch/private/KiyiLockHosting.swift \
+    Tests/MatrixChecks.swift -o build/checks/matrix-checks
+  build/checks/matrix-checks "$PWD/build/checks/matrix"
+fi

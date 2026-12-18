@@ -92,10 +92,16 @@ Bildirim tasarımı **Kapaklı kart** veya **Minimal şerit** olabilir. Süre ve
 
 ## Kilit ekranı tasarımı ve geri sayım
 
-Ayarlar → Kilit ekranı bölümünden **Klasik** veya **Cam** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapağa tıklanınca kapak kartın üstünde büyür ve albüm atmosferi açılır; küçük kopyası kaldırılır. Büyük kapağa yeniden tıklanınca yatay karta dönülür. Kart, Touch ID alanından uzak tutularak ekranın orta bölgesine yerleşir. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
+Ayarlar → Kilit ekranı bölümünden **Klasik**, **Cam** veya **Matris** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapağa tıklanınca kapak kartın üstünde büyür ve albüm atmosferi açılır; küçük kopyası kaldırılır. Büyük kapağa yeniden tıklanınca yatay karta dönülür. Kart, Touch ID alanından uzak tutularak ekranın orta bölgesine yerleşir. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
 
 Kıyı kilit ekranına yalnız medya oynatıcısı ekler; özel saat, tarih veya ek durum paneli çizmez. macOS’un özgün saati ve kimlik doğrulama alanı korunur. Daha önce özel saat için sistem saatini kapattıysan Sistem Ayarları’ndaki **Büyük saati göster** seçeneğini yeniden etkinleştir. Kıyı bu sistem tercihini değiştirmez.
 
 Ayarlar → **Canlı etkinlikler** bölümündeki geri sayım 1–180 dakika arasında başlatılabilir. Adadaki turuncu göstergeye tıklamak duraklatır/sürdürür; sağ tıklama veya ayarlardan bitirilebilir. Ses/parlaklık ve bağlantı bildirimleri önceliklidir. Sayaç yeniden açılışta kalan gerçek süreyi korur; uygulama kapalıyken sesli alarm vermez.
 
 CI, macOS 26 çalıştırıcısında Xcode 26+ ve macOS 26+ SDK kullanır. Bu araç gereksinimi uygulamanın macOS 14 dağıtım hedefini değiştirmez. Hata halinde derleyici hataları konsolda, tam log Kiyi-build-diagnostics artifact’inde bulunur. CI yüklemesi yalnız hazırlanmış DMG, ZIP ve SHA-256 dosyasını tarar; kurulum klasörünün Applications kısayolunu izlemez.
+
+## Matris LED oynatıcı
+
+Ayarlar → Kilit ekranı → Oynatıcı tasarımı → **Matris** seçilir. Siyah LED yüzeyde solda noktalı kapak, sağda parça/sanatçı, süre ve ilerleme gösterilir. Sözler açıldığında küçük kapak üstte, sözler altta yer alır. Eşzamanlı sözlerde etkin satır parlak, çevresindekiler sönüktür. Söz bulunmayan veya yüklenmekte olan parçalarda durum mesajı gösterilir. Eşzamanlı olmayan sözlere sahte zamanlama uygulanmaz.
+
+Matris fontu (özgün piksel, Menlo, Monaco, Helvetica Neue, Avenir Next), yazı/vurgu rengi, genişlik, yükseklik, yazı boyutu, LED aralığı, parlama, renkli kapak ve 3/5 söz satırı ayrı saklanır. Küçük ekranlarda saat ve Touch ID için alan bırakılır. Denetimler fare panelin üzerindeyken görünür; söz düğmesi panelden açıp kapatır. Çubuk animasyonu oynatma durumunu görselleştirir, ses kaydı veya gerçek frekans analizi yapmaz. macOS Hareketi Azalt etkinse hareket durur. Minecraft fontu/oyun varlıkları paketlenmez; piksel alfabesi Kıyı içinde oluşturulur. macOS saati korunur. Bu seçenek bir kilit ekranı medya tasarımıdır; ayrı bir `.saver` kurulumu yapmaz.

@@ -274,15 +274,21 @@ struct SettingsView: View {
             }
             card("Kart ve kapak", "rectangle.on.rectangle") {
                 Defaults.Toggle(key: .adaLockArtwork) { Text("Albüm kapağı") }
-                Defaults.Toggle(key: .adaLockArtworkBackdrop) { Text("Kapak büyüyünce bulanık arka plan") }
+                if lockPlayerStyle != "matrix" { Defaults.Toggle(key: .adaLockArtworkBackdrop) { Text("Kapak büyüyünce bulanık arka plan") } }
                 Defaults.Toggle(key: .adaLockLyrics) { Text("Şarkı sözleri") }
+                if lockPlayerStyle != "matrix" {
                 AdaSettingSlider("Kapak boyutu", value: lockPlayerStyle == "glass" ? $glassLockCover : $lockCover, range: lockPlayerStyle == "glass" ? 64...112 : 120...280, step: lockPlayerStyle == "glass" ? 4 : 5)
                 AdaSettingSlider("Kart genişliği", value: lockPlayerStyle == "glass" ? $glassLockWidth : $lockWidth, range: 300...480, step: 5)
                 AdaSettingSlider("Kart koyuluğu", value: $lockOpacity, range: 0...1, step: 0.05, percent: true)
+                }
                 AdaSettingSlider("Dikey konum", value: $lockVerticalOffset, range: -160...160, step: 5)
                 Text("Eksi değerler kartı yukarı, artı değerler aşağı taşır.").font(.callout).foregroundStyle(.secondary)
                 Button("Masaüstünde önizle") { AdaLockScreen.shared.preview() }.buttonStyle(.bordered)
-                Text("Kullanıcı oturumu kilitlendiğinde çalışır. Kapağa tıklayarak büyük görünümü açabilirsin.").font(.callout).foregroundStyle(.secondary)
+                if lockPlayerStyle == "matrix" {
+                    Text("Matris'te fareyi panelin üzerine getirerek denetimleri açabilir, söz düğmesiyle görünümü değiştirebilirsin.").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text("Kullanıcı oturumu kilitlendiğinde çalışır. Kapağa tıklayarak büyük görünümü açabilirsin.").font(.callout).foregroundStyle(.secondary)
+                }
             }
         case .gelgit:
             card("Gelgit · Dock denetimi", "dock.rectangle") {
