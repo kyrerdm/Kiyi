@@ -144,7 +144,7 @@ struct SettingsView: View {
                     Text("Albüm kapağı").tag(SliderColorEnum.albumArt)
                     Text("Vurgu rengi").tag(SliderColorEnum.accent)
                 }
-                Toggle("Ana ekran ve raf sekmelerini göster", isOn: $coordinator.alwaysShowTabs)
+                Toggle("Boşken dosya rafı sekmesini göster", isOn: $coordinator.alwaysShowTabs)
             }
         case .general:
             card("Dil", "globe") {
@@ -250,6 +250,9 @@ struct SettingsView: View {
             }
         case .activities:
             card("Geri sayım", "timer") { KiyiCountdownSettings() }
+        case .screenSaver:
+            card("Matris ekran koruyucusu", "display") { KiyiMatrixSaverSettings() }
+            card("Matris görünümü", "paintpalette") { KiyiMatrixSettings() }
         case .lock:
             card("Kilit ekranı tasarımı", "paintpalette") { KiyiLockDesignSettings() }
             card("Kilit ekranındaki müzik", "lock") {
@@ -274,21 +277,15 @@ struct SettingsView: View {
             }
             card("Kart ve kapak", "rectangle.on.rectangle") {
                 Defaults.Toggle(key: .adaLockArtwork) { Text("Albüm kapağı") }
-                if lockPlayerStyle != "matrix" { Defaults.Toggle(key: .adaLockArtworkBackdrop) { Text("Kapak büyüyünce bulanık arka plan") } }
+                Defaults.Toggle(key: .adaLockArtworkBackdrop) { Text("Kapak büyüyünce bulanık arka plan") }
                 Defaults.Toggle(key: .adaLockLyrics) { Text("Şarkı sözleri") }
-                if lockPlayerStyle != "matrix" {
                 AdaSettingSlider("Kapak boyutu", value: lockPlayerStyle == "glass" ? $glassLockCover : $lockCover, range: lockPlayerStyle == "glass" ? 64...112 : 120...280, step: lockPlayerStyle == "glass" ? 4 : 5)
                 AdaSettingSlider("Kart genişliği", value: lockPlayerStyle == "glass" ? $glassLockWidth : $lockWidth, range: 300...480, step: 5)
                 AdaSettingSlider("Kart koyuluğu", value: $lockOpacity, range: 0...1, step: 0.05, percent: true)
-                }
                 AdaSettingSlider("Dikey konum", value: $lockVerticalOffset, range: -160...160, step: 5)
                 Text("Eksi değerler kartı yukarı, artı değerler aşağı taşır.").font(.callout).foregroundStyle(.secondary)
                 Button("Masaüstünde önizle") { AdaLockScreen.shared.preview() }.buttonStyle(.bordered)
-                if lockPlayerStyle == "matrix" {
-                    Text("Matris'te fareyi panelin üzerine getirerek denetimleri açabilir, söz düğmesiyle görünümü değiştirebilirsin.").font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Text("Kullanıcı oturumu kilitlendiğinde çalışır. Kapağa tıklayarak büyük görünümü açabilirsin.").font(.callout).foregroundStyle(.secondary)
-                }
+                Text("Kullanıcı oturumu kilitlendiğinde çalışır. Kapağa tıklayarak büyük görünümü açabilirsin.").font(.callout).foregroundStyle(.secondary)
             }
         case .gelgit:
             card("Gelgit · Dock denetimi", "dock.rectangle") {
@@ -392,7 +389,7 @@ struct SettingsView: View {
 }
 
 private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
-    case design = "Tasarım", appearance = "Görünüm", general = "Davranış", music = "Müzik", system = "Sistem", activities = "Canlı etkinlikler", lock = "Kilit ekranı", gelgit = "Gelgit", shelf = "Dosya rafı", extras = "Bağlantılar", updates = "Güncellemeler", permissions = "İzinler", about = "Kıyı hakkında"
+    case design = "Tasarım", appearance = "Görünüm", general = "Davranış", music = "Müzik", system = "Sistem", activities = "Canlı etkinlikler", lock = "Kilit ekranı", screenSaver = "Ekran koruyucu", gelgit = "Gelgit", shelf = "Dosya rafı", extras = "Bağlantılar", updates = "Güncellemeler", permissions = "İzinler", about = "Kıyı hakkında"
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -403,6 +400,7 @@ private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
         case .system: "slider.horizontal.3"
         case .activities: "timer"
         case .gelgit: "dock.rectangle"
+        case .screenSaver: "display"
         case .lock: "lock"
         case .shelf: "tray"
         case .extras: "square.stack.3d.up"
@@ -420,6 +418,7 @@ private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
         case .system: "Ses, parlaklık ve pil bilgisi; ihtiyacın olduğunda."
         case .activities: "Geri sayımın, müziğinle birlikte adada."
         case .gelgit: "Dock’a bir dokunuşla küçült, bir dokunuşla geri getir."
+        case .screenSaver: "Matris ile ekranın tamamında müzik ve sözler."
         case .lock: "Müziğin kilit ekranında da seninle."
         case .shelf: "Dosyalarını kısa süreliğine bırak, sürükle ve paylaş."
         case .extras: "Kulaklıklarını, takvimini ve kameranı Kıyı’ya bağla."
@@ -428,7 +427,7 @@ private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
         case .about: "kyrerdm tarafından geliştirilen kişisel macOS yardımcı uygulaması."
         }
     }
-    var search: String { (self == .permissions ? " permission privacy kamera erişim aygıt otomasyon calendar Berechtigung " : "") + (self == .updates ? " update download automatic interval güncelleme süre indirme Aktualisierung " : "") + KiyiL(rawValue) + " " + KiyiL(subtitle) + (self == .gelgit ? " Dock dock minimize restore küçült geri getir Windows " : self == .general ? " language Sprache dil " : "") + (self == .system ? " ses parlaklık pil izin" : self == .appearance ? " renk tema şeffaflık kapak bildirim" : self == .extras ? " airpods takvim kamera" : "") }
+    var search: String { (self == .screenSaver ? " Matris Matrix Screensaver Bildschirm koruyucu söz font LED " : "") + (self == .permissions ? " permission privacy kamera erişim aygıt otomasyon calendar Berechtigung " : "") + (self == .updates ? " update download automatic interval güncelleme süre indirme Aktualisierung " : "") + KiyiL(rawValue) + " " + KiyiL(subtitle) + (self == .gelgit ? " Dock dock minimize restore küçült geri getir Windows " : self == .general ? " language Sprache dil " : "") + (self == .system ? " ses parlaklık pil izin" : self == .appearance ? " renk tema şeffaflık kapak bildirim" : self == .extras ? " airpods takvim kamera" : "") }
 }
 
 

@@ -26,7 +26,7 @@
 	<key>SUScheduledCheckInterval</key>
 	<integer>7200</integer>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Takvim etkinliklerini Kıyı’da göstermek için erişim ister.</string>
+	<string>Takvim etkinliklerini Kıyı’da görüntülemek, eklemek, düzenlemek ve silmek için erişim ister.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Hatırlatıcılarını Kıyı’da göstermek için erişim ister.</string>
 </dict>

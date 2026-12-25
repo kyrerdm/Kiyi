@@ -83,7 +83,7 @@ class MusicManager: ObservableObject {
             }
             .store(in: &cancellables)
 
-        Defaults.publisher(keys: .enableLyrics, .adaLockMusic, .adaLockLyrics, options: [])
+        Defaults.publisher(keys: .enableLyrics, .adaLockMusic, .adaLockLyrics, .kiyiMatrixSaverLyrics, .kiyiMatrixFeedEnabled, options: [])
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
                 guard let self, self.hasLockTrack else { return }
@@ -103,6 +103,7 @@ class MusicManager: ObservableObject {
             
             // Initialize the active controller after deprecation check
             self.setActiveControllerBasedOnPreference()
+            KiyiMatrixFeed.shared.start(music:self)
         }
     }
 
@@ -364,7 +365,7 @@ class MusicManager: ObservableObject {
         lyricsGeneration = generation
         syncedLyrics = []
         currentLyrics = ""
-        guard (Defaults[.enableLyrics] || (Defaults[.adaLockMusic] && Defaults[.adaLockLyrics])), !title.isEmpty else {
+        guard (Defaults[.enableLyrics] || (Defaults[.adaLockMusic] && Defaults[.adaLockLyrics]) || (Defaults[.kiyiMatrixFeedEnabled] && Defaults[.kiyiMatrixSaverLyrics])), !title.isEmpty else {
             DispatchQueue.main.async {
                 guard self.lyricsGeneration == generation else { return }
                 self.isFetchingLyrics = false

@@ -1,92 +1,58 @@
 import AppKit
-import SwiftUI
-private struct MatrixPreview: View {
-    @State private var lyrics=false
-    @State private var font="pixel"
-    @State private var size=27.0
-    private let lines:[(time:Double,text:String)] = [(0,"GECE UZUN, ŞEHİR SESSİZ"),(10,"KIYIDA BİR IŞIK YANAR"),(20,"GÖKYÜZÜ YAVAŞÇA AYDINLANIR"),(30,"MÜZİK BİZİ BULUR"),(40,"WEITER GEHT DIE REISE")]
-    var body:some View {
-        VStack(alignment:.leading,spacing:16) {
-            HStack {
-                Text("Matris · Tasarım önizlemesi").font(.headline)
-                Spacer()
-                Button("Önizlemeyi kapat") {NSApplication.shared.terminate(nil)}
-            }
-            HStack {
-                Toggle("Sözler",isOn:$lyrics)
-                Picker("Font",selection:$font) {Text("Piksel").tag("pixel");Text("Menlo").tag("Menlo-Bold");Text("Helvetica Neue").tag("HelveticaNeue-Medium")}.frame(width:230)
-                Slider(value:$size,in:18...40).frame(width:160)
-            }
-            KiyiMatrixDisplay(track:KiyiMatrixTrack(title:"GECEYE KIYI",artist:"KIYI",elapsed:24,duration:148,playing:true,lyrics:lines),
-                              options:KiyiMatrixOptions(font:font,textSize:size),lyrics:lyrics,artwork:true,phase:0)
-                .clipShape(RoundedRectangle(cornerRadius:20)).frame(height:lyrics ? 390 : 290)
-            Spacer(minLength:0)
-            Text("Örnek içerik · Gerçek Spotify oturumu veya kilit ekranı değildir.").font(.caption).foregroundStyle(.secondary)
-        }.padding(24).frame(width:860,height:550).background(Color(nsColor:.windowBackgroundColor))
-    }
-}
+import ScreenSaver
+
 @main struct MatrixChecks {
-    @MainActor static func main() {
+    @MainActor static func main() throws {
         _ = NSApplication.shared
-        if CommandLine.arguments.contains("--show") {
-            NSApplication.shared.setActivationPolicy(.accessory)
-            let window=NSWindow(contentRect:CGRect(x:0,y:0,width:860,height:550),styleMask:[.titled,.closable],backing:.buffered,defer:false)
-            window.title="Kıyı · Matris önizlemesi";window.isReleasedWhenClosed=false
-            kiyiInstallLockContent(MatrixPreview(),in:window);window.center();window.makeKeyAndOrderFront(nil)
-            NSApplication.shared.activate(ignoringOtherApps:true);NSApplication.shared.run();return
-        }
-        let lines:[(time:Double,text:String)] = [(0,"GECE UZUN, ŞEHİR SESSİZ"),(10,"KIYIDA BİR IŞIK YANAR"),(20,"GÖKYÜZÜ YAVAŞÇA AYDINLANIR"),(30,"MÜZİK BİZİ BULUR"),(40,"WEITER GEHT DIE REISE")]
+        let out=URL(fileURLWithPath:CommandLine.arguments.dropFirst().first ?? "/tmp/kiyi-matrix-checks")
+        try FileManager.default.createDirectory(at:out,withIntermediateDirectories:true)
+        var snapshot=KiyiMatrixSnapshot(updatedAt:1000,title:"GECEYE KIYI",artist:"KIYI",elapsed:24,duration:148,timestamp:1000,rate:1,playing:true,
+            lyrics:[.init(time:0,text:"GECE UZUN, ŞEHİR SESSİZ"),.init(time:10,text:"KIYIDA BİR IŞIK YANAR"),.init(time:20,text:"GÖKYÜZÜ YAVAŞÇA AYDINLANIR"),.init(time:30,text:"WEITER GEHT DIE REISE")],plainLyrics:"",loading:false,showLyrics:false,artworkRevision:"test",font:"pixel",textSize:27,dotPitch:3.5,glow:0.25,textColor:"FFF0E3",accentColor:"26FF6E",colorArtwork:false,lyricLines:3,language:"tr")
+        precondition(snapshot.isFresh(at:Date(timeIntervalSince1970:1017)))
+        precondition(!snapshot.isFresh(at:Date(timeIntervalSince1970:1018)))
+        precondition(!snapshot.isFresh(at:Date(timeIntervalSince1970:994)))
+        precondition(snapshot.track(at:Date(timeIntervalSince1970:1004),artwork:nil).elapsed==28)
+        snapshot.playing=false
+        precondition(snapshot.track(at:Date(timeIntervalSince1970:1004),artwork:nil).elapsed==24)
+        snapshot.playing=true
+        let encoded=try JSONEncoder().encode(snapshot)
+        precondition(KiyiMatrixSnapshot.decode(encoded)?.title==snapshot.title)
+        precondition(KiyiMatrixSnapshot.decode(Data(repeating:32,count:256001))==nil)
+        precondition(KiyiMatrixSnapshot.decode(Data("invalid".utf8))==nil)
+        var unsupported=snapshot;unsupported.version=2
+        precondition(!unsupported.isFresh(at:Date(timeIntervalSince1970:1000)))
+        var invalid=snapshot;invalid.textSize = .nan;invalid.dotPitch = .infinity;invalid.glow = -1
+        precondition(invalid.options.textSize==27 && invalid.options.dotPitch==3.5 && invalid.options.glow==0)
+        invalid.elapsed = .nan;invalid.duration = .infinity
+        precondition(invalid.track(at:Date(),artwork:nil).elapsed==0)
+        for language in ["tr","en","de"] {precondition(!KiyiMatrixSnapshot.message("open",language:language).isEmpty)}
+        for ch:Character in "ÇĞİÖŞÜÄ" {precondition(KiyiPixelAlphabet.glyph(ch) != KiyiPixelAlphabet.glyph("?"))}
+        let lines=snapshot.lyrics.map{(time:$0.time,text:$0.text)}
         precondition(KiyiMatrixLyrics.window(lines,elapsed:-1,count:3).allSatisfy{!$0.active})
-        precondition(KiyiMatrixLyrics.window(lines,elapsed:24,count:3).first(where:{$0.active})?.text == lines[2].text)
-        precondition(KiyiMatrixLyrics.window(lines,elapsed:400,count:5).filter{$0.active}.count == 1)
-        for ch:Character in "ÇĞİÖŞÜÄ" { precondition(KiyiPixelAlphabet.glyph(ch) != KiyiPixelAlphabet.glyph("?")) }
-        precondition(KiyiPixelAlphabet.glyph("I") != KiyiPixelAlphabet.glyph("İ"))
-        precondition(KiyiMatrixRenderer.time(.nan)=="0:00")
-        let image=NSImage(size:NSSize(width:180,height:180),flipped:false) { r in
-            NSGradient(colors:[.systemPink,.systemBlue])!.draw(in:r,angle:60)
-            NSColor.black.setFill();NSBezierPath(ovalIn:NSRect(x:48,y:65,width:82,height:95)).fill()
-            NSColor(white:0.15,alpha:1).setFill();NSBezierPath(roundedRect:NSRect(x:20,y:-10,width:140,height:110),xRadius:60,yRadius:60).fill()
-            return true
+        precondition(KiyiMatrixLyrics.window(lines,elapsed:24,count:3).first(where:{$0.active})?.text==lines[2].text)
+        let art=NSImage(size:NSSize(width:240,height:240),flipped:true) {rect in
+            NSColor.gray.setFill();rect.fill();NSColor.white.setFill();NSBezierPath(ovalIn:rect.insetBy(dx:40,dy:40)).fill();return true
         }
-        let seekWindow=NSWindow(contentRect:CGRect(x:0,y:0,width:760,height:274),styleMask:[.borderless],backing:.buffered,defer:false)
-        seekWindow.isReleasedWhenClosed=false
-        let surface=KiyiMatrixSurface(frame:CGRect(x:0,y:0,width:760,height:274))
-        seekWindow.contentView=surface
-        surface.track=KiyiMatrixTrack(title:"A",artist:"B",elapsed:10,duration:200,playing:true)
-        var sought:Double?=nil;surface.onSeek={sought=$0}
-        let area=KiyiMatrixRenderer.progressRect(size:surface.bounds.size,lyrics:false,artwork:true)
-        let point=CGPoint(x:area.midX,y:area.midY)
-        precondition(surface.hitTest(surface.convert(point,to:surface.superview)) === surface)
-        precondition(surface.hitTest(surface.convert(CGPoint(x:30,y:30),to:surface.superview)) == nil)
-        let location=surface.convert(point,to:nil)
-        let down=NSEvent.mouseEvent(with:.leftMouseDown,location:location,modifierFlags:[],timestamp:0,windowNumber:seekWindow.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
-        let up=NSEvent.mouseEvent(with:.leftMouseUp,location:location,modifierFlags:[],timestamp:0.1,windowNumber:seekWindow.windowNumber,context:nil,eventNumber:2,clickCount:1,pressure:0)!
-        surface.mouseDown(with:down);surface.mouseUp(with:up);precondition(sought==100)
-        sought=nil;surface.mouseDown(with:down);surface.track.title="C";surface.mouseUp(with:up);precondition(sought==nil)
-        seekWindow.close()
-        var count=0
-        for screen in [CGSize(width:1024,height:650),CGSize(width:1512,height:982)] {
-            for lyrics in [false,true] { for width:CGFloat in [520,760,1000] { for factor:CGFloat in [0.8,1.3] {
-                let g=KiyiMatrixGeometry(screen:CGRect(origin:.zero,size:screen),width:width,lyrics:lyrics,offset:160,heightFactor:factor)
-                precondition(g.frame.minY >= screen.height*0.26-1)
-                precondition(g.frame.maxY <= screen.height*0.72+1)
-                precondition(g.frame.minX>=0 && g.frame.maxX<=screen.width)
-                for font in ["pixel","Menlo-Bold","HelveticaNeue-Medium"] {
-                    let options=KiyiMatrixOptions(font:font,textSize:27,dotPitch:3.5)
-                    let track=KiyiMatrixTrack(title:"GECEYE KIYI",artist:"KIYI",artwork:image,elapsed:24,duration:148,playing:true,lyrics:lines,emptyLyrics:"SÖZ BULUNAMADI")
-                    let view=KiyiMatrixDisplay(track:track,options:options,lyrics:lyrics,artwork:true,phase:1.5)
-                    let w=NSPanel(contentRect:CGRect(origin:CGPoint(x:-10000,y:-10000),size:g.frame.size),styleMask:[.borderless],backing:.buffered,defer:false)
-                    w.isReleasedWhenClosed=false
-                    let host=kiyiInstallLockContent(view,in:w)
-                    w.orderFrontRegardless();host.layoutSubtreeIfNeeded();RunLoop.main.run(until:Date().addingTimeInterval(0.02))
-                    if screen.height==982 && width==760 && factor==1.3 && CommandLine.arguments.count>1, let bitmap=host.bitmapImageRepForCachingDisplay(in:host.bounds) {
-                        host.cacheDisplay(in:host.bounds,to:bitmap)
-                        try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:CommandLine.arguments[1]+"-"+font+(lyrics ? "-lyrics" : "-normal")+".png"))
-                    }
-                    w.close();count += 1
-                }
-            } } }
+        var rendered=0
+        for (name,w,h) in [("wide",1440,900),("hd",1920,1080),("ultrawide",2560,1080),("portrait",900,1440)] {
+            for lyrics in [false,true] {
+                snapshot.showLyrics=lyrics
+                let bitmap=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+                let graphics=NSGraphicsContext(bitmapImageRep:bitmap)!
+                NSGraphicsContext.saveGraphicsState();NSGraphicsContext.current=graphics
+                let ctx=graphics.cgContext
+                ctx.translateBy(x:0,y:CGFloat(h));ctx.scaleBy(x:1,y:-1)
+                KiyiMatrixFullScreen.draw(in:ctx,bounds:CGRect(x:0,y:0,width:w,height:h),snapshot:snapshot,artwork:art,at:Date(timeIntervalSince1970:1000),reduceMotion:true)
+                NSGraphicsContext.restoreGraphicsState()
+                // Full-screen surface must be opaque at every corner, not a floating player card.
+                for (x,y) in [(0,0),(w-1,0),(0,h-1),(w-1,h-1)] {precondition(bitmap.colorAt(x:x,y:y)!.alphaComponent>0.99)}
+                try bitmap.representation(using:.png,properties:[:])!.write(to:out.appendingPathComponent("\(name)-\(lyrics ? "lyrics" : "art").png"))
+                rendered+=1
+            }
         }
-        print("PASS: \(count) actual Matrix panels; native clock/authentication regions, bitmap fonts/diacritics, lyric timing, seek hit area and stale-track mouse-up guard")
+        let saver=KiyiMatrisScreenSaverView(frame:NSRect(x:0,y:0,width:640,height:400),isPreview:true)!
+        precondition(saver.isPreview && saver.animationTimeInterval==0.2)
+        saver.startAnimation();saver.animateOneFrame();saver.stopAnimation()
+        print("PASS: full-screen renders (\(rendered)), snapshot freshness/limits, playback timing, lyrics, tr/de glyphs and actual ScreenSaverView preview lifecycle")
     }
 }

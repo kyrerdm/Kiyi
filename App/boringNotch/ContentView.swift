@@ -402,6 +402,8 @@ struct ContentView: View {
                         NotchHomeView(albumArtNamespace: albumArtNamespace)
                     case .shelf:
                         ShelfView()
+                    case .calendar:
+                        KiyiCalendarPanel()
                     }
                 }
                 .transition(.opacity.animation(.easeOut(duration: 0.15)))

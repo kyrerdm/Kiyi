@@ -132,6 +132,22 @@ final class XPCHelperClient: NSObject {
             return try await service.withContinuation { service, continuation in service.audioAccessories { continuation.resume(returning: $0) } }
         } catch { return "[]" }
     }
+    nonisolated func keyboardCleaning(command:Int) async -> Int {
+        do {
+            let service=await MainActor.run {ensureRemoteService()}
+            return try await service.withContinuation {service,continuation in
+                service.keyboardCleaning(command) {continuation.resume(returning:$0)}
+            }
+        } catch {return -2}
+    }
+    nonisolated func matrixScreenSaver(snapshot:Data?,artwork:Data?,write:Bool,artworkChanged:Bool) async -> Double {
+        do {
+            let service=await MainActor.run {ensureRemoteService()}
+            return try await service.withContinuation {service,continuation in
+                service.matrixScreenSaver(snapshot,artwork:artwork,write:write,artworkChanged:artworkChanged) {continuation.resume(returning:$0)}
+            }
+        } catch {return 0}
+    }
     // MARK: - Accessibility
     
     nonisolated func requestAccessibilityAuthorization() {

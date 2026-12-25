@@ -18,11 +18,13 @@ xcodebuild -project App/boringNotch.xcodeproj -scheme boringNotch \
   exit 1
 }
 kiyi_app="$kiyi_derived/Build/Products/Release/Kıyı.app"
+bash scripts/embed-saver.sh "$kiyi_app"
 python3 scripts/verify-release.py "$kiyi_app"
 kiyi_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$kiyi_app/Contents/Info.plist")
 kiyi_output="$PWD/build/releases/Kiyi-$kiyi_version-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$kiyi_output/payload"
 ditto "$kiyi_app" "$kiyi_output/payload/Kıyı.app"
+ditto "build/ScreenSaver/Kıyı Matris.saver" "$kiyi_output/payload/Kıyı Matris.saver"
 cp docs/KURULUM.md "$kiyi_output/payload/ONCE-OKU.md"
 cp LICENSE THIRD_PARTY_NOTICES.md "$kiyi_output/payload/"
 ditto THIRD_PARTY_LICENSES "$kiyi_output/payload/THIRD_PARTY_LICENSES"

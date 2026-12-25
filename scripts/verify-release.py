@@ -20,6 +20,13 @@ helper_info = plistlib.loads((helper / 'Contents/Info.plist').read_bytes())
 assert helper_info['CFBundleIdentifier'] == 'local.kayra.adanotch.BoringNotchXPCHelper'
 assert list(helper.rglob('WinMin-LICENSE.txt')), 'Missing WinMin attribution'
 assert list((app / 'Contents/Resources').glob('*.lproj')), 'Missing localization resources'
+saver = app / 'Contents/Resources/Kıyı Matris.saver'
+saver_info = plistlib.loads((saver / 'Contents/Info.plist').read_bytes())
+assert saver_info['CFBundleIdentifier'] == 'local.kayra.adanotch.MatrisScreenSaver'
+assert saver_info['NSPrincipalClass'] == 'KiyiMatrisScreenSaverView'
+assert saver_info['CFBundleVersion'] == info['CFBundleVersion']
+assert (saver / 'Contents/Resources/LICENSE').is_file()
+run('/usr/bin/codesign', '--verify', '--strict', str(saver))
 count = 0
 for path in app.rglob('*'):
     if not path.is_file() or path.is_symlink():
@@ -37,6 +44,8 @@ for path in app.rglob('*'):
         name = library.strip().split(' (')[0]
         assert name.startswith(('@', '/System/Library/', '/usr/lib/')), (path, name)
 assert count >= 3, 'Expected app, helper and embedded frameworks'
+entitlements = plistlib.loads(subprocess.check_output(['/usr/bin/codesign', '-d', '--entitlements', ':-', str(app)], stderr=subprocess.DEVNULL))
+assert entitlements.get('com.apple.security.app-sandbox') is True, 'Embedding must preserve the application sandbox'
 signature = run('/usr/bin/codesign', '-d', '--verbose=4', str(app))
 assert 'runtime' not in signature.split('flags=')[-1].splitlines()[0], 'Ad-hoc release cannot load non-platform frameworks with library validation'
 run('/usr/bin/codesign', '--verify', '--deep', '--strict', str(app))

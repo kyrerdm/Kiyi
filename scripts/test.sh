@@ -59,7 +59,40 @@ fi
 
 if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
   swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
-    App/boringNotch/private/KiyiMatrixRenderer.swift App/boringNotch/private/KiyiLockHosting.swift \
+    App/boringNotch/private/KiyiMatrixRenderer.swift App/boringNotch/private/KiyiMatrixSnapshot.swift \
+    App/MatrisScreenSaver/MatrisScreenSaver.swift -framework ScreenSaver \
     Tests/MatrixChecks.swift -o build/checks/matrix-checks
   build/checks/matrix-checks "$PWD/build/checks/matrix"
+fi
+
+swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+  App/BoringNotchXPCHelper/KiyiKeyboardCleaningService.swift Tests/KeyboardCleaningChecks.swift \
+  -o build/checks/keyboard-cleaning-checks
+build/checks/keyboard-cleaning-checks
+
+if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
+  swiftc -parse-as-library -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+    Tests/SaverBundleChecks.swift -framework ScreenSaver -o build/checks/saver-bundle-checks
+  build/checks/saver-bundle-checks "${KIYI_TEST_APP:-$PWD/build/Kıyı.app}/Contents/Resources/Kıyı Matris.saver"
+fi
+
+swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+  App/boringNotch/private/KiyiCalendarStore.swift Tests/CalendarChecks.swift -framework EventKit \
+  -o build/checks/calendar-checks
+build/checks/calendar-checks
+
+if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
+  kiyi_calendar_products="$PWD/build/ReleaseDerived/Build/Products/Release"
+  if [ ! -f "$kiyi_calendar_products/Defaults.o" ]; then
+    kiyi_calendar_products="$PWD/build/ForkDerived/Build/Products/Debug"
+  fi
+  if [ -f "$kiyi_calendar_products/Defaults.o" ]; then
+    swiftc -D KIYI_LAYOUT_CHECKS -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
+      -I "$kiyi_calendar_products" App/boringNotch/private/KiyiCalendarStore.swift \
+      App/boringNotch/private/KiyiCalendarPanel.swift Tests/CalendarLayoutChecks.swift \
+      "$kiyi_calendar_products/Defaults.o" -framework EventKit -o build/checks/calendar-layout-checks
+    KIYI_TEST_APP="${KIYI_TEST_APP:-$PWD/build/Kıyı.app}" build/checks/calendar-layout-checks "$PWD/build/checks/calendar-layout"
+  else
+    echo 'SKIP: calendar UI snapshots require a completed Xcode build with Defaults.o'
+  fi
 fi

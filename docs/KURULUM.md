@@ -92,7 +92,7 @@ Bildirim tasarımı **Kapaklı kart** veya **Minimal şerit** olabilir. Süre ve
 
 ## Kilit ekranı tasarımı ve geri sayım
 
-Ayarlar → Kilit ekranı bölümünden **Klasik**, **Cam** veya **Matris** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapağa tıklanınca kapak kartın üstünde büyür ve albüm atmosferi açılır; küçük kopyası kaldırılır. Büyük kapağa yeniden tıklanınca yatay karta dönülür. Kart, Touch ID alanından uzak tutularak ekranın orta bölgesine yerleşir. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
+Ayarlar → Kilit ekranı bölümünden **Klasik** veya **Cam** oynatıcı seçilir. Cam, solda büyük kapaklı tek yatay ve şeffaf karttır. Kart genişliği 300–480, küçük kapak 64–112 puan arasında ayarlanır. Kapağa tıklanınca kapak kartın üstünde büyür ve albüm atmosferi açılır; küçük kopyası kaldırılır. Büyük kapağa yeniden tıklanınca yatay karta dönülür. Kart, Touch ID alanından uzak tutularak ekranın orta bölgesine yerleşir. Klasik düzen büyük kapak görünümünü korur. Yazı ve düğmeler kapakla birlikte küçülmez.
 
 Kıyı kilit ekranına yalnız medya oynatıcısı ekler; özel saat, tarih veya ek durum paneli çizmez. macOS’un özgün saati ve kimlik doğrulama alanı korunur. Daha önce özel saat için sistem saatini kapattıysan Sistem Ayarları’ndaki **Büyük saati göster** seçeneğini yeniden etkinleştir. Kıyı bu sistem tercihini değiştirmez.
 
@@ -100,8 +100,24 @@ Ayarlar → **Canlı etkinlikler** bölümündeki geri sayım 1–180 dakika ara
 
 CI, macOS 26 çalıştırıcısında Xcode 26+ ve macOS 26+ SDK kullanır. Bu araç gereksinimi uygulamanın macOS 14 dağıtım hedefini değiştirmez. Hata halinde derleyici hataları konsolda, tam log Kiyi-build-diagnostics artifact’inde bulunur. CI yüklemesi yalnız hazırlanmış DMG, ZIP ve SHA-256 dosyasını tarar; kurulum klasörünün Applications kısayolunu izlemez.
 
-## Matris LED oynatıcı
+## Matris tam ekran koruyucu
 
-Ayarlar → Kilit ekranı → Oynatıcı tasarımı → **Matris** seçilir. Siyah LED yüzeyde solda noktalı kapak, sağda parça/sanatçı, süre ve ilerleme gösterilir. Sözler açıldığında küçük kapak üstte, sözler altta yer alır. Eşzamanlı sözlerde etkin satır parlak, çevresindekiler sönüktür. Söz bulunmayan veya yüklenmekte olan parçalarda durum mesajı gösterilir. Eşzamanlı olmayan sözlere sahte zamanlama uygulanmaz.
+Matris bir oynatıcı teması değil, ekranın tamamını dolduran gerçek bir macOS `.saver` bileşenidir. Kıyı → Ayarlar → **Ekran koruyucu** bölümünde **Matris'i yükle / güncelle** düğmesine bas; macOS'in kurulum penceresini tamamla. Ardından macOS ekran koruyucu ayarlarında **Kıyı Matris** seç. DMG içindeki **Kıyı Matris.saver** dosyası da aynı kurulumu açar. Güncellemeden sonra bu düğmeyle kurulu ekran koruyucuyu da güncelle; Kıyı'nın otomatik güncellenmesi ayrı kurulan `.saver` kopyasını değiştirmez.
 
-Matris fontu (özgün piksel, Menlo, Monaco, Helvetica Neue, Avenir Next), yazı/vurgu rengi, genişlik, yükseklik, yazı boyutu, LED aralığı, parlama, renkli kapak ve 3/5 söz satırı ayrı saklanır. Küçük ekranlarda saat ve Touch ID için alan bırakılır. Denetimler fare panelin üzerindeyken görünür; söz düğmesi panelden açıp kapatır. Çubuk animasyonu oynatma durumunu görselleştirir, ses kaydı veya gerçek frekans analizi yapmaz. macOS Hareketi Azalt etkinse hareket durur. Minecraft fontu/oyun varlıkları paketlenmez; piksel alfabesi Kıyı içinde oluşturulur. macOS saati korunur. Bu seçenek bir kilit ekranı medya tasarımıdır; ayrı bir `.saver` kurulumu yapmaz.
+Canlı şarkı bilgisi için Kıyı açık kalır. Font, boyut, metin/vurgu rengi, LED parlaması, kapak rengi ve sözler aynı ayarlar bölümünden değişir. Sözler bulunabiliyorsa gösterilir; eşzamanlı olmayan sözlere sahte zamanlama uygulanmaz. Oynatma çubukları görsel animasyondur, gerçek ses spektrumu değildir. Bilgiler, macOS’in yerel süreçler arası bildirimleriyle koruyucuya iletilir ve koruyucunun kendi tercihlerinde saklanır; internet üzerinden gönderilmez. Yerel bildirimler aynı kullanıcı oturumundaki diğer uygulamalarca da gözlenebilir; Kıyı kapanınca eski parça canlıymış gibi gösterilmez. **Matris'e müzik bilgisi gönder** kapatılarak paylaşım durdurulabilir.
+
+Fare/klavye hareketi ekran koruyucudan çıkar; kilit açma ve sistem saati macOS'e aittir. Ekran koruyucu başlama zamanı, kilitleme/parola ve ekranın kapanma süresi macOS ayarlarından belirlenir. Kıyı kilit güvenliğini değiştirmez. **Tam ekran önizle**, gerçek kilit oturumunun yerine geçmez; tıklama veya Esc ile kapanır. Universal derleme ve önizleme testi, tüm macOS ekran koruyucu hostları üzerinde gerçek kilit oturumu testi yapıldığı anlamına gelmez.
+
+Kaldırmak için macOS'in ekran koruyucu yönetimini kullan veya yalnız kurduğun `Kıyı Matris.saver` dosyasını kullanıcı `Library/Screen Savers` klasöründen kaldır.
+
+## Klavye temizleme
+
+Menü çubuğu → Kıyı → **Klavye temizle**. Normal tuşlar, değiştirici tuşlar ve macOS'in uygulamaya ilettiği medya tuşları **60 saniye** engellenir; fare ve trackpad çalışır. Menüde **Temizlemeyi bitir** ile erken açabilirsin. Süre bitince, uykuya geçince veya ekran kilitlenince mod kapanır. Erişilebilirlik izni gerekir; izin veya olay dinleyicisi başarısızsa klavye engellenmez. Tuşlar kaydedilmez.
+
+Güç düğmesi, Touch ID, güvenli giriş alanları ve macOS'in koruduğu sistem kısayolları uygulama tarafından bütünüyle engellenemez. Temizlerken bunlara basma; bu özellik fiziksel klavyenin elektriğini kesmez.
+
+## Adada Takvim
+
+Adanın sol üstündeki ev ve dosya rafı simgelerinin yanında **takvim** simgesi vardır. Tıklayınca ay görünümü ve seçili günün etkinlikleri için ada genişler. Bugün, önceki/sonraki ay ve takvim filtresi kullanılabilir. Apple Takvim hesapları EventKit üzerinden okunur; **Takvim erişimi ver** ile macOS'in tam takvim erişimi istenir. Kullanıcı bu izni kendisi verir.
+
+**Etkinlik ekle** ve etkinlik satırları, klavyeyle rahat düzenleme için ayrı bir ayrıntı penceresi açar. Başlık, takvim, başlangıç/bitiş, tüm gün, konum ve notlar düzenlenir. Kaydet, değişikliği Apple Takvim'e de işler. Silme önce onay ister. Tekrarlayan etkinliklerde değişiklik/silme yalnız seçili tekrar içindir. Salt okunur/abonelik takvimleri görüntülenir; değiştirilemez. Yeni takvim hesabı ekleme ve tekrar kuralını yönetme Apple Takvim uygulamasından yapılır.

@@ -16,6 +16,7 @@ import SwiftUI
 struct DynamicNotchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Default(.menubarIcon) var showMenuBarIcon
+    @ObservedObject private var keyboardCleaner = KiyiKeyboardCleaner.shared
     @Environment(\.openWindow) var openWindow
 
     let updaterController: SPUStandardUpdaterController
@@ -44,11 +45,22 @@ struct DynamicNotchApp: App {
                 openSettings: { SettingsWindowController.shared.showWindow() },
                 quit: { appDelegate.quitFromMenuBar() })
         } label: {
-            Image("KiyiMenuBar")
-                .renderingMode(.template)
+            Group {
+                if keyboardCleaner.active { Image(systemName: "keyboard") }
+                else { Image("KiyiMenuBar").renderingMode(.template) }
+            }
                 .accessibilityLabel("Kıyı")
         }
         .menuBarExtraStyle(.window)
+        .commands {
+            CommandGroup(after:.appSettings) {
+                Button(KiyiL("Ayarlar…")) {SettingsWindowController.shared.showWindow()}.keyboardShortcut(",",modifiers:.command)
+                Button(KiyiL("Takvim")) {KiyiCalendarWindow.shared.show()}
+                Button(KiyiL(keyboardCleaner.active ? "Temizlemeyi bitir" : "Klavye temizle")) {
+                    if keyboardCleaner.active {keyboardCleaner.stop()} else {keyboardCleaner.start()}
+                }
+            }
+        }
     }
 }
 
@@ -473,7 +485,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        layoutSubscription = Defaults.publisher(keys: .adaWidth, .adaHeight, .kiyiDesign, .kiyiFlowWidth, .kiyiFlowHeight, options: [])
+        layoutSubscription = Publishers.Merge(
+            Defaults.publisher(keys: .adaWidth, .adaHeight, .kiyiDesign, .kiyiFlowWidth, .kiyiFlowHeight, options: []).map { _ in () },
+            coordinator.$currentView.dropFirst().map { _ in () })
             .debounce(for: .milliseconds(16), scheduler: DispatchQueue.main)
             .sink { [weak self] in
                 guard let self else { return }

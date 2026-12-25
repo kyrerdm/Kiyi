@@ -94,19 +94,19 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Takvim etkinliklerini çentikte göstermek için erişim ister."
+            "value": "Takvim etkinliklerini Kıyı’da görüntülemek, eklemek, düzenlemek ve silmek için erişim ister."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kıyı requests calendar access to display events in the notch."
+            "value": "Kıyı requests calendar access to view, add, edit and delete events."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kıyı benötigt Kalenderzugriff, um Ereignisse im Notch anzuzeigen."
+            "value": "Kıyı benötigt Kalenderzugriff, um Ereignisse anzuzeigen, hinzuzufügen, zu bearbeiten und zu löschen."
           }
         }
       }

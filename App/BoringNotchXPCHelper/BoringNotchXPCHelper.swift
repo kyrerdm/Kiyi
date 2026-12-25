@@ -10,10 +10,58 @@ import AppKit
 import ApplicationServices
 import IOKit
 import CoreGraphics
+import ScreenSaver
 
 class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     
     private let gelgit = KiyiGelgit()
+    private let matrixQueue=DispatchQueue(label:"local.kayra.adanotch.MatrixPreferences",qos:.utility)
+    private var matrixRequestObserver:NSObjectProtocol?
+    override init() {
+        super.init()
+        matrixRequestObserver=DistributedNotificationCenter.default().addObserver(forName:Notification.Name("local.kayra.adanotch.MatrisSnapshotRequestedV1"),object:"local.kayra.adanotch.MatrisScreenSaver",queue:nil) { [weak self] _ in
+            self?.matrixQueue.async { [weak self] in self?.broadcastMatrix() }
+        }
+    }
+    deinit {if let matrixRequestObserver {DistributedNotificationCenter.default().removeObserver(matrixRequestObserver)}}
+    private func broadcastMatrix() {
+        guard let prefs=ScreenSaverDefaults(forModuleWithName:"local.kayra.adanotch.MatrisScreenSaver") else {return}
+        let data=prefs.data(forKey:"matrixSnapshotV1")
+        var payload:[String:Any]=["cleared":true]
+        if let data,data.count<=256_000 {
+            payload=["snapshot":data]
+            if let art=prefs.data(forKey:"matrixArtworkV1"),art.count<=300_000 {payload["artwork"]=art}
+        }
+        DistributedNotificationCenter.default().postNotificationName(Notification.Name("local.kayra.adanotch.MatrisSnapshotV1"),object:"local.kayra.adanotch.MatrisScreenSaver",userInfo:payload,deliverImmediately:true)
+    }
+    @objc func keyboardCleaning(_ command:Int, with reply:@escaping (Int)->Void) {
+        DispatchQueue.main.async {
+            let cleaner=KiyiKeyboardCleaningService.shared
+            if command==1 {cleaner.start()} else if command==0 {cleaner.stop()}
+            reply(cleaner.status())
+        }
+    }
+    @objc func matrixScreenSaver(_ snapshot:Data?, artwork:Data?, write:Bool, artworkChanged:Bool, with reply:@escaping (Double)->Void) {
+        matrixQueue.async {
+            guard let prefs=ScreenSaverDefaults(forModuleWithName:"local.kayra.adanotch.MatrisScreenSaver") else {reply(0);return}
+            if write {
+                if let snapshot,snapshot.count<=256_000,
+                   let object=(try? JSONSerialization.jsonObject(with:snapshot)) as? [String:Any],
+                   object["version"] as? Int == 1 {
+                    if artworkChanged {
+                        if let artwork,artwork.count<=300_000 {prefs.set(artwork,forKey:"matrixArtworkV1")}
+                        else {prefs.removeObject(forKey:"matrixArtworkV1")}
+                    }
+                    prefs.set(snapshot,forKey:"matrixSnapshotV1")
+                } else if snapshot==nil {
+                    prefs.removeObject(forKey:"matrixSnapshotV1");prefs.removeObject(forKey:"matrixArtworkV1")
+                }
+            }
+            prefs.synchronize()
+            if write {self.broadcastMatrix()}
+            reply(1)
+        }
+    }
 
     @objc func configureGelgit(_ enabled: Bool, allWindows: Bool, includeFinder: Bool, frontmostPID: Int32, with reply: @escaping (Bool) -> Void) {
         DispatchQueue.main.async { [self] in
