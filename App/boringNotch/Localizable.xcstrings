@@ -33468,6 +33468,50 @@
           }
         }
       }
+    },
+    "Ses/parlaklık tuşları, Gelgit, klavye temizleme ve Spotify beğeni kontrolü için gerekir. Ana uygulama ve yardımcı ayrı kontrol edilir.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses/parlaklık tuşları, Gelgit, klavye temizleme ve Spotify beğeni kontrolü için gerekir. Ana uygulama ve yardımcı ayrı kontrol edilir."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required for volume/brightness keys, Gelgit, keyboard cleaning and Spotify favorites. The app and helper are checked separately."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erforderlich für Lautstärke-/Helligkeitstasten, Gelgit, Tastaturreinigung und Spotify-Favoriten. App und Hilfsdienst werden getrennt geprüft."
+          }
+        }
+      }
+    },
+    "Takvim etkinliklerini görmek, eklemek, düzenlemek ve silmek için tam erişim gerekir.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takvim etkinliklerini görmek, eklemek, düzenlemek ve silmek için tam erişim gerekir."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full access is required to view, add, edit and delete calendar events."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollzugriff ist erforderlich, um Kalenderereignisse anzuzeigen, hinzuzufügen, zu bearbeiten und zu löschen."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

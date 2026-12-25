@@ -136,9 +136,9 @@ private enum KiyiPermission: String, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .controls: "Ses/parlaklık tuşları, Gelgit ve Spotify beğeni kontrolü için gerekir. Ana uygulama ve yardımcı ayrı kontrol edilir."
+        case .controls: "Ses/parlaklık tuşları, Gelgit, klavye temizleme ve Spotify beğeni kontrolü için gerekir. Ana uygulama ve yardımcı ayrı kontrol edilir."
         case .camera: "Yalnızca kamera aynasını kullanmak istersen gerekir."
-        case .calendar: "Takvim etkinliklerini göstermek için tam okuma erişimi gerekir."
+        case .calendar: "Takvim etkinliklerini görmek, eklemek, düzenlemek ve silmek için tam erişim gerekir."
         case .reminders: "Hatırlatıcılarını göstermek istersen gerekir."
         case .spotify, .music: "Parça bilgisini okumak ve oynatmayı denetlemek için gerekir. Durum uygulamaya özeldir."
         }

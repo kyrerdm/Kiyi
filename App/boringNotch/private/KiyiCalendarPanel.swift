@@ -121,7 +121,8 @@ import Defaults
         panel.title=KiyiL(event == nil ? "Etkinlik ekle" : "Etkinlik ayrıntıları")
         panel.minSize=NSSize(width:460,height:460);panel.isReleasedWhenClosed=false;panel.delegate=self
         let draft=KiyiCalendarDraft(date:Calendar.current.date(bySettingHour:Calendar.current.component(.hour,from:Date()),minute:0,second:0,of:model.selectedDate) ?? model.selectedDate,event:event,calendarID:model.defaultCalendarID)
-        panel.contentView=NSHostingView(rootView:KiyiCalendarEditorView(model:model,draft:draft,close:{[weak panel] in panel?.close()}).environment(\.locale,Locale(identifier:Defaults[.kiyiLanguage])))
+        kiyiInstallLockContent(KiyiCalendarEditorView(model:model,draft:draft,close:{[weak panel] in panel?.close()}).environment(\.locale,Locale(identifier:Defaults[.kiyiLanguage])),in:panel)
+        panel.setContentSize(NSSize(width:570,height:580))
         window=panel;panel.center();panel.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
     }
     func windowWillClose(_ notification:Notification) {window=nil}
@@ -186,7 +187,8 @@ private struct KiyiCalendarEditorView:View {
         let panel=NSWindow(contentRect:NSRect(x:0,y:0,width:740,height:460),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
         panel.title=KiyiL("Takvim");panel.minSize=NSSize(width:440,height:360)
         panel.isReleasedWhenClosed=false;panel.delegate=self
-        panel.contentView=NSHostingView(rootView:KiyiCalendarPanel().padding(18).background(Color.black).preferredColorScheme(.dark))
+        kiyiInstallLockContent(KiyiCalendarPanel().padding(18).background(Color.black).preferredColorScheme(.dark),in:panel)
+        panel.setContentSize(NSSize(width:740,height:460))
         window=panel;panel.center();panel.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
     }
     func windowWillClose(_ notification:Notification) {window=nil}

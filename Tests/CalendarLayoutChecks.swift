@@ -19,10 +19,11 @@ func KiyiL(_ key:String)->String {
             Defaults[.kiyiLanguage]=language
             for size in [CGSize(width:660,height:380),CGSize(width:840,height:480),CGSize(width:420,height:610)] {
                 let window=NSWindow(contentRect:CGRect(origin:.zero,size:size),styleMask:[.titled],backing:.buffered,defer:false)
-                let view=NSHostingView(rootView:KiyiCalendarPanel(model:model).padding(16).background(.black).preferredColorScheme(.dark).environment(\.locale,Locale(identifier:language)))
-                window.contentView=view;view.frame=CGRect(origin:.zero,size:size);window.makeKeyAndOrderFront(nil)
+                let view=kiyiInstallLockContent(KiyiCalendarPanel(model:model).padding(16).background(.black).preferredColorScheme(.dark).environment(\.locale,Locale(identifier:language)),in:window)
+                window.setContentSize(size);view.frame=CGRect(origin:.zero,size:size);window.makeKeyAndOrderFront(nil)
                 RunLoop.main.run(until:Date().addingTimeInterval(0.35));view.layoutSubtreeIfNeeded()
                 precondition(!view.hasAmbiguousLayout)
+                precondition(abs(window.contentLayoutRect.height-size.height)<2 && abs(window.contentLayoutRect.width-size.width)<2)
                 let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds)!
                 view.cacheDisplay(in:view.bounds,to:bitmap)
                 try bitmap.representation(using:.png,properties:[:])!.write(to:output.appendingPathComponent("calendar-\(language)-\(Int(size.width)).png"))

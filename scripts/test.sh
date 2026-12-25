@@ -89,7 +89,7 @@ if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
   if [ -f "$kiyi_calendar_products/Defaults.o" ]; then
     swiftc -D KIYI_LAYOUT_CHECKS -swift-version 5 -module-cache-path "$PWD/build/module-cache" \
       -I "$kiyi_calendar_products" App/boringNotch/private/KiyiCalendarStore.swift \
-      App/boringNotch/private/KiyiCalendarPanel.swift Tests/CalendarLayoutChecks.swift \
+      App/boringNotch/private/KiyiCalendarPanel.swift App/boringNotch/private/KiyiLockHosting.swift Tests/CalendarLayoutChecks.swift \
       "$kiyi_calendar_products/Defaults.o" -framework EventKit -o build/checks/calendar-layout-checks
     KIYI_TEST_APP="${KIYI_TEST_APP:-$PWD/build/Kıyı.app}" build/checks/calendar-layout-checks "$PWD/build/checks/calendar-layout"
   else

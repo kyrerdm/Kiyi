@@ -16,6 +16,7 @@ import SwiftUI
 struct DynamicNotchApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @Default(.menubarIcon) var showMenuBarIcon
+    @Default(.kiyiLanguage) private var languageCode
     @ObservedObject private var keyboardCleaner = KiyiKeyboardCleaner.shared
     @Environment(\.openWindow) var openWindow
 
@@ -40,6 +41,7 @@ struct DynamicNotchApp: App {
     }
 
     var body: some Scene {
+        let _ = languageCode
         MenuBarExtra(isInserted: $showMenuBarIcon) {
             KiyiMenuBarPanel(
                 openSettings: { SettingsWindowController.shared.showWindow() },

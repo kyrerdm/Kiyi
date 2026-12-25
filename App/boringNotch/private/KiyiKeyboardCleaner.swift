@@ -14,6 +14,7 @@ import SwiftUI
     private var timer:Timer?
     private var generation=UUID()
     private var inFlight=false
+    private var clientDeadline:TimeInterval=0
     private init() {}
     func start() {send(1)}
     func stop() {send(0)}
@@ -22,9 +23,24 @@ import SwiftUI
         Task { [weak self] in
             let result=await XPCHelperClient.shared.keyboardCleaning(command:command)
             guard let self,self.generation==token else {return}
+            if command==1 && result>0 {self.clientDeadline=ProcessInfo.processInfo.systemUptime+Double(result)+1}
             self.apply(result)
+            if command==1 && result<0 {self.showError()}
             if result == -1 && command==1 {XPCHelperClient.shared.requestAccessibilityAuthorization()}
         }
+    }
+    private func showError() {
+        guard let errorKey else {return}
+        let alert=NSAlert();alert.messageText=KiyiL("Klavye temizle");alert.informativeText=KiyiL(errorKey)
+        if errorKey == "Klavye temizleme için Erişilebilirlik izni gerekli." {alert.addButton(withTitle:KiyiL("İzin ayarlarını aç"))}
+        alert.addButton(withTitle:KiyiL("Tamam"))
+        let completion:(NSApplication.ModalResponse)->Void = {response in
+            if alert.buttons.count>1 && response == .alertFirstButtonReturn {
+                NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            }
+        }
+        if let window=NSApp.keyWindow,window.attachedSheet==nil {alert.beginSheetModal(for:window,completionHandler:completion)}
+        else {completion(alert.runModal())}
     }
     private func apply(_ result:Int) {
         remaining=max(0,result);active=result>0
@@ -32,7 +48,9 @@ import SwiftUI
         if active && timer==nil {
             timer=Timer.scheduledTimer(withTimeInterval:0.5,repeats:true) { [weak self] _ in
                 Task { @MainActor in
-                    guard let self,!self.inFlight else {return}
+                    guard let self else {return}
+                    if ProcessInfo.processInfo.systemUptime>=self.clientDeadline {self.apply(0);return}
+                    guard !self.inFlight else {return}
                     self.inFlight=true
                     let token=self.generation
                     let result=await XPCHelperClient.shared.keyboardCleaning(command:2)

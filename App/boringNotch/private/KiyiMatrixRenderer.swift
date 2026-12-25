@@ -218,4 +218,3 @@ enum KiyiMatrixLyrics {
         ctx.restoreGState()
     }
 }
-
