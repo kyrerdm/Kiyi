@@ -491,9 +491,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                if self.vm.notchState == .open { self.vm.refreshLayout() }
-                for viewModel in self.viewModels.values where viewModel.notchState == .open {
-                    viewModel.refreshLayout()
+                let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                withAnimation(animate ? .smooth(duration: 0.28, extraBounce: 0) : nil) {
+                    if self.vm.notchState == .open { self.vm.refreshLayout() }
+                    for viewModel in self.viewModels.values where viewModel.notchState == .open {
+                        viewModel.refreshLayout()
+                    }
                 }
             }
         layoutSubscription = Defaults.publisher(keys: .adaWidth, .adaHeight, .kiyiDesign, .kiyiFlowWidth, .kiyiFlowHeight, options: [])

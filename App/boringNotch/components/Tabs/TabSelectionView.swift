@@ -60,6 +60,17 @@ struct TabSelectionView: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: preview.map(\.id))
+            .background {
+                if let index = preview.firstIndex(where: { $0.view == coordinator.currentView }) {
+                    let center = CGFloat(index) * layout.stride + layout.buttonWidth / 2
+                    let offset = drag?.id == preview[index].id
+                        ? dragOffset(for: preview[index], in: currentTabs, layout: layout) : 0
+                    KiyiTabDroplet(center: center + offset, diameter: layout.buttonWidth,
+                                   animate: !reduceMotion && drag == nil)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .coordinateSpace(name: "kiyiIslandTabs")
         }
@@ -69,19 +80,14 @@ struct TabSelectionView: View {
     private func button(_ tab: TabModel, tabs: [TabModel], layout: KiyiTabStripLayout) -> some View {
         let selected = coordinator.currentView == tab.view
         let dragging = drag?.id == tab.id
-        let index = tabs.firstIndex { $0.id == tab.id } ?? 0
-        let translation = dragging ? (drag?.translation ?? 0) : 0
-        let destination = layout.destination(from: index, translation: translation)
-        let offset = min(CGFloat(tabs.count - 1 - index) * layout.stride,
-                         max(-CGFloat(index) * layout.stride, translation))
-            - CGFloat(destination - index) * layout.stride
         return TabButton(label: tab.label, icon: tab.icon, selected: selected, width: layout.buttonWidth) {
             guard drag == nil, Date().timeIntervalSince(lastDragEnd) > 0.15 else { return }
             coordinator.currentView = tab.view
         }
         .foregroundStyle(selected || dragging ? .white : .gray)
-        .background(selected || dragging ? Color(nsColor: .secondarySystemFill) : .clear, in: Capsule())
-        .offset(x: offset)
+        .background(dragging && !selected ? Color(nsColor: .secondarySystemFill) : .clear, in: Capsule())
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selected)
+        .offset(x: dragOffset(for: tab, in: tabs, layout: layout))
         .zIndex(dragging ? 1 : 0)
         // A local gesture keeps reordering out of the file shelf's drop handlers.
         .simultaneousGesture(
@@ -97,6 +103,15 @@ struct TabSelectionView: View {
         )
         .accessibilityAction(named: Text("Sola taşı")) { move(tab, by: -1, in: tabs) }
         .accessibilityAction(named: Text("Sağa taşı")) { move(tab, by: 1, in: tabs) }
+    }
+
+    private func dragOffset(for tab: TabModel, in tabs: [TabModel], layout: KiyiTabStripLayout) -> CGFloat {
+        guard let drag, drag.id == tab.id, let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return 0 }
+        let translation = drag.translation
+        let destination = layout.destination(from: index, translation: translation)
+        let bounded = min(CGFloat(tabs.count - 1 - index) * layout.stride,
+                          max(-CGFloat(index) * layout.stride, translation))
+        return bounded - CGFloat(destination - index) * layout.stride
     }
 
     private func reordered(_ tabs: [TabModel], moving drag: TabDrag, layout: KiyiTabStripLayout) -> [TabModel] {
@@ -119,6 +134,102 @@ struct TabSelectionView: View {
         let newOrder = KiyiTabStripLayout.replacingVisible(in: order, with: tabs.map(\.id))
         let value = newOrder.joined(separator: ",")
         if value != storedOrder { storedOrder = value }
+    }
+}
+
+/// A single highlight follows both the current selection and its reordered slot.
+private struct KiyiTabDroplet: View {
+    var center: CGFloat
+    var diameter: CGFloat
+    var animate: Bool
+
+    @State private var movement: Movement?
+
+    private struct Position {
+        var front: CGFloat
+        var rear: CGFloat
+    }
+
+    private struct Movement {
+        static let duration = 0.34
+        let start: Position
+        let center: CGFloat
+        let startedAt: Date
+
+        func position(at date: Date) -> Position {
+            let elapsed = date.timeIntervalSince(startedAt)
+            func interpolate(from value: CGFloat, duration: Double) -> CGFloat {
+                let t = max(0, min(1, elapsed / duration))
+                let eased = t * t * (3 - 2 * t)
+                return value + (center - value) * eased
+            }
+            return Position(front: interpolate(from: start.front, duration: 0.23),
+                            rear: interpolate(from: start.rear, duration: Self.duration))
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !animate || movement == nil)) { context in
+            let resting = Position(front: center, rear: center)
+            shape(animate ? movement?.position(at: context.date) ?? resting : resting)
+        }
+        .onChange(of: center) { previous, next in
+            guard animate else { return }
+            let now = Date()
+            let start = movement?.position(at: now) ?? Position(front: previous, rear: previous)
+            movement = Movement(start: start, center: next, startedAt: now)
+        }
+        .onChange(of: animate) { _, enabled in
+            if !enabled { movement = nil }
+        }
+        .task(id: movement?.startedAt) {
+            guard movement != nil else { return }
+            try? await Task.sleep(for: .seconds(Movement.duration))
+            if !Task.isCancelled { movement = nil }
+        }
+    }
+
+    private func shape(_ position: Position) -> some View {
+        KiyiTabDropletShape(front: position.front, rear: position.rear, diameter: diameter)
+            .fill(.linearGradient(colors: [.white.opacity(0.24), .white.opacity(0.11)],
+                                  startPoint: .top, endPoint: .bottom))
+    }
+}
+
+private struct KiyiTabDropletShape: Shape {
+    var front: CGFloat
+    var rear: CGFloat
+    var diameter: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let radius = max(0, min(diameter / 2, rect.height / 2 - 1))
+        guard radius > 0 else { return Path() }
+        let difference = front - rear
+        let stretch = min(radius * 1.4, abs(difference))
+        if stretch < 0.4 {
+            return Path(ellipseIn: CGRect(x: front - radius, y: rect.midY - radius,
+                                          width: radius * 2, height: radius * 2))
+        }
+        // Draw from the larger, leading end. Mirror the same curve when
+        // moving left so the thin end always follows the selected button.
+        let direction: CGFloat = difference >= 0 ? 1 : -1
+        let tailRadius = radius - min(radius * 0.32, stretch * 0.22)
+        let tail = -stretch
+        let y = rect.midY
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: y - radius))
+        path.addQuadCurve(to: CGPoint(x: tail, y: y - tailRadius),
+                          control: CGPoint(x: tail * 0.55, y: y - radius * 0.77))
+        path.addCurve(to: CGPoint(x: tail, y: y + tailRadius),
+                      control1: CGPoint(x: tail - tailRadius * 1.33, y: y - tailRadius),
+                      control2: CGPoint(x: tail - tailRadius * 1.33, y: y + tailRadius))
+        path.addQuadCurve(to: CGPoint(x: 0, y: y + radius),
+                          control: CGPoint(x: tail * 0.55, y: y + radius * 0.77))
+        path.addCurve(to: CGPoint(x: 0, y: y - radius),
+                      control1: CGPoint(x: radius * 1.33, y: y + radius),
+                      control2: CGPoint(x: radius * 1.33, y: y - radius))
+        path.closeSubpath()
+        return path.applying(CGAffineTransform(a: direction, b: 0, c: 0, d: 1, tx: front, ty: 0))
     }
 }
 

@@ -396,17 +396,25 @@ struct ContentView: View {
               }
               .zIndex(2)
             if vm.notchState == .open {
-                VStack {
-                    switch coordinator.currentView {
-                    case .home:
-                        NotchHomeView(albumArtNamespace: albumArtNamespace)
-                    case .shelf:
-                        ShelfView()
-                    case .calendar:
-                        KiyiCalendarPanel()
+                let tab = coordinator.currentView
+                ZStack(alignment: .top) {
+                    Group {
+                        switch tab {
+                        case .home:
+                            NotchHomeView(albumArtNamespace: albumArtNamespace)
+                        case .shelf:
+                            ShelfView()
+                        case .calendar:
+                            KiyiCalendarPanel()
+                        }
                     }
+                    .id(tab)
+                    .transition(reduceMotion ? .identity : .asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: 7)),
+                        removal: .opacity.combined(with: .offset(y: -4))
+                    ))
                 }
-                .transition(.opacity.animation(.easeOut(duration: 0.15)))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.23), value: tab)
                 .zIndex(1)
                 .allowsHitTesting(vm.notchState == .open)
                 .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
