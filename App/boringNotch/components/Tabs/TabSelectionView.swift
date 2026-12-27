@@ -54,21 +54,21 @@ struct TabSelectionView: View {
             let currentTabs = visibleTabs
             let layout = KiyiTabStripLayout(width: geometry.size.width, count: currentTabs.count)
             let preview = drag.map { reordered(currentTabs, moving: $0, layout: layout) } ?? currentTabs
-            HStack(spacing: layout.spacing) {
-                ForEach(preview) { tab in
-                    button(tab, tabs: currentTabs, layout: layout)
-                }
-            }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: preview.map(\.id))
-            .background {
+            ZStack(alignment: .leading) {
                 if let index = preview.firstIndex(where: { $0.view == coordinator.currentView }) {
-                    let offset = drag?.id == preview[index].id
-                        ? dragOffset(for: preview[index], in: currentTabs, layout: layout) : 0
                     KiyiTabDroplet(selection: coordinator.currentView, index: index,
-                                   layout: layout, dragOffset: offset, animate: !reduceMotion && drag == nil)
+                                   layout: layout, animate: !reduceMotion && drag == nil)
+                        .frame(width: layout.buttonWidth + CGFloat(preview.count - 1) * layout.stride, height: 26)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+
+                HStack(spacing: layout.spacing) {
+                    ForEach(preview) { tab in
+                        button(tab, tabs: currentTabs, layout: layout)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: preview.map(\.id))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .coordinateSpace(name: "kiyiIslandTabs")
@@ -83,9 +83,7 @@ struct TabSelectionView: View {
             guard drag == nil, Date().timeIntervalSince(lastDragEnd) > 0.15 else { return }
             coordinator.currentView = tab.view
         }
-        .foregroundStyle(selected || dragging ? .white : .gray)
-        .background(dragging && !selected ? Color(nsColor: .secondarySystemFill) : .clear, in: Capsule())
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selected)
+        .foregroundStyle(.white)
         .offset(x: dragOffset(for: tab, in: tabs, layout: layout))
         .zIndex(dragging ? 1 : 0)
         // A local gesture keeps reordering out of the file shelf's drop handlers.
@@ -142,7 +140,6 @@ private struct KiyiTabDroplet: View {
     let selection: NotchViews
     let index: Int
     let layout: KiyiTabStripLayout
-    let dragOffset: CGFloat
     let animate: Bool
 
     @State private var frame: Position?
@@ -150,8 +147,9 @@ private struct KiyiTabDroplet: View {
     @State private var previousIndex: Int?
 
     private struct Position {
-        var front: CGFloat
-        var rear: CGFloat
+        let front: CGFloat
+        let rear: CGFloat
+        let opacity: Double
     }
 
     private struct Destination: Equatable {
@@ -161,17 +159,22 @@ private struct KiyiTabDroplet: View {
     }
 
     var body: some View {
-        let resting = Position(front: CGFloat(index), rear: CGFloat(index))
-        let position = (animate ? frame : nil) ?? resting
-        let leading = layout.buttonWidth / 2 + dragOffset
-        KiyiTabDropletShape(front: leading + position.front * layout.stride,
-                            rear: leading + position.rear * layout.stride,
-                            diameter: layout.buttonWidth)
-            .fill(.linearGradient(colors: [.white.opacity(0.24), .white.opacity(0.11)],
-                                  startPoint: .top, endPoint: .bottom))
-            .task(id: Destination(selection: selection, index: index, animate: animate)) {
-                await moveToSelection()
-            }
+        Canvas { context, size in
+            guard animate, let frame else { return }
+            let leading = layout.buttonWidth / 2
+            let droplet = KiyiTabDropletPath(front: leading + frame.front * layout.stride,
+                                             rear: leading + frame.rear * layout.stride,
+                                             diameter: layout.buttonWidth)
+            context.fill(droplet.path(in: CGRect(origin: .zero, size: size)), with: .linearGradient(
+                Gradient(colors: [.white.opacity(frame.opacity * 0.25), .white.opacity(frame.opacity * 0.12)]),
+                startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
+            ))
+        }
+        .opacity(animate && frame != nil ? 1 : 0)
+        .transaction { $0.animation = nil }
+        .task(id: Destination(selection: selection, index: index, animate: animate)) {
+            await moveToSelection()
+        }
     }
 
     @MainActor
@@ -186,17 +189,18 @@ private struct KiyiTabDroplet: View {
             return
         }
 
-        let start = frame ?? Position(front: CGFloat(oldIndex), rear: CGFloat(oldIndex))
+        let start = frame ?? Position(front: CGFloat(oldIndex), rear: CGFloat(oldIndex), opacity: 0)
         let target = CGFloat(index)
         let clock = ContinuousClock()
         let startTime = clock.now
+        let duration = 0.29
 
         while !Task.isCancelled {
             let time = startTime.duration(to: clock.now).components
             let elapsed = Double(time.seconds) + Double(time.attoseconds) / 1e18
             // The final update explicitly discards the in-flight shape. A
             // cancelled task can't clear or overwrite a newer move.
-            guard elapsed < 0.29 else {
+            guard elapsed < duration else {
                 frame = nil
                 return
             }
@@ -206,8 +210,10 @@ private struct KiyiTabDroplet: View {
                 let eased = progress * progress * (3 - 2 * progress)
                 return value + (target - value) * eased
             }
+            let opacity = min(1, start.opacity + elapsed / 0.045, (duration - elapsed) / 0.095)
             frame = Position(front: interpolate(from: start.front, duration: 0.21),
-                             rear: interpolate(from: start.rear, duration: 0.29))
+                             rear: interpolate(from: start.rear, duration: duration),
+                             opacity: opacity)
             do {
                 try await clock.sleep(for: .milliseconds(16))
             } catch {
@@ -217,10 +223,10 @@ private struct KiyiTabDroplet: View {
     }
 }
 
-private struct KiyiTabDropletShape: Shape {
-    var front: CGFloat
-    var rear: CGFloat
-    var diameter: CGFloat
+private struct KiyiTabDropletPath {
+    let front: CGFloat
+    let rear: CGFloat
+    let diameter: CGFloat
 
     func path(in rect: CGRect) -> Path {
         let radius = max(0, min(diameter / 2, rect.height / 2 - 1))
