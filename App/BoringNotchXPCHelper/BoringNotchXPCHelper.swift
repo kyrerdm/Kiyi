@@ -192,42 +192,50 @@ class BoringNotchXPCHelper: NSObject, BoringNotchXPCHelperProtocol {
     }
     // MARK: - Screen Brightness (moved from client app into helper)
 
+    // External displays may be the main display without exposing a dimmer.
+    // Use the same readable display for both the query and the ensuing write.
+    private func brightnessTarget() -> (display: CGDirectDisplayID, level: Float)? {
+        let main = CGMainDisplayID()
+        var displays = [main]
+        var online = [CGDirectDisplayID](repeating: 0, count: 32)
+        var count: UInt32 = 0
+        if CGGetOnlineDisplayList(UInt32(online.count), &online, &count) == .success {
+            displays += online.prefix(Int(count)).filter { $0 != main && CGDisplayIsBuiltin($0) != 0 }
+        }
+        for display in displays {
+            var level: Float = 0
+            if displayServicesGetBrightness(displayID: display, out: &level) {
+                return (display, level)
+            }
+            if let io = ioServiceFor(displayID: display) {
+                defer { IOObjectRelease(io) }
+                if IODisplayGetFloatParameter(io, 0, kIODisplayBrightnessKey as CFString, &level) == kIOReturnSuccess {
+                    return (display, level)
+                }
+            }
+        }
+        return nil
+    }
+
     @objc func isScreenBrightnessAvailable(with reply: @escaping (Bool) -> Void) {
-        var b: Float = 0
-        reply(displayServicesGetBrightness(displayID: CGMainDisplayID(), out: &b) || ioServiceFor(displayID: CGMainDisplayID()) != nil)
+        reply(brightnessTarget() != nil)
     }
 
     @objc func currentScreenBrightness(with reply: @escaping (NSNumber?) -> Void) {
-        var b: Float = 0
-        if displayServicesGetBrightness(displayID: CGMainDisplayID(), out: &b) {
-            reply(NSNumber(value: b))
-            return
-        }
-        if let io = ioServiceFor(displayID: CGMainDisplayID()) {
-            var level: Float = 0
-            if IODisplayGetFloatParameter(io, 0, kIODisplayBrightnessKey as CFString, &level) == kIOReturnSuccess {
-                IOObjectRelease(io)
-                reply(NSNumber(value: level))
-                return
-            }
-            IOObjectRelease(io)
-        }
-        reply(nil)
+        reply(brightnessTarget().map { NSNumber(value: $0.level) })
     }
 
     @objc func setScreenBrightness(_ value: Float, with reply: @escaping (Bool) -> Void) {
+        guard let target = brightnessTarget() else { reply(false); return }
         let clamped = max(0, min(1, value))
-        if displayServicesSetBrightness(displayID: CGMainDisplayID(), value: clamped) {
+        if displayServicesSetBrightness(displayID: target.display, value: clamped) {
             reply(true)
-            return
+        } else if let io = ioServiceFor(displayID: target.display) {
+            defer { IOObjectRelease(io) }
+            reply(IODisplaySetFloatParameter(io, 0, kIODisplayBrightnessKey as CFString, clamped) == kIOReturnSuccess)
+        } else {
+            reply(false)
         }
-        if let io = ioServiceFor(displayID: CGMainDisplayID()) {
-            let ok = IODisplaySetFloatParameter(io, 0, kIODisplayBrightnessKey as CFString, clamped) == kIOReturnSuccess
-            IOObjectRelease(io)
-            reply(ok)
-            return
-        }
-        reply(false)
     }
 
     // MARK: - Private helpers for DisplayServices / IOKit access

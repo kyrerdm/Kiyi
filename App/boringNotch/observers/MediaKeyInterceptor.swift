@@ -31,6 +31,7 @@ final class MediaKeyInterceptor {
     private let step: Float = 1.0 / 16.0
     private var audioPlayer: AVAudioPlayer?
     private var authorizationTimer: Timer?
+    private var retryTimer: Timer?
     private let log = Logger(subsystem: "local.kayra.adanotch", category: "SystemHUD")
     
     private init() {}
@@ -60,32 +61,44 @@ final class MediaKeyInterceptor {
         authorizationTimer = nil
 
         let mask = CGEventMask(1 << kSystemDefinedEventType.rawValue)
+        let callback: CGEventTapCallBack = { _, type, event, userInfo in
+            guard let userInfo else { return Unmanaged.passUnretained(event) }
+            let interceptor = Unmanaged<MediaKeyInterceptor>.fromOpaque(userInfo).takeUnretainedValue()
+            return interceptor.handleEvent(type: type, event)
+        }
+        let context = Unmanaged.passUnretained(self).toOpaque()
         eventTap = CGEvent.tapCreate(
-            tap: .cghidEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: mask,
-            callback: { _, _, cgEvent, userInfo in
-                guard let userInfo else { return Unmanaged.passRetained(cgEvent) }
-                let interceptor = Unmanaged<MediaKeyInterceptor>.fromOpaque(userInfo).takeUnretainedValue()
-                return interceptor.handleEvent(cgEvent)
-            },
-            userInfo: UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
+            tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap,
+            eventsOfInterest: mask, callback: callback, userInfo: context
+        ) ?? CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+            eventsOfInterest: mask, callback: callback, userInfo: context
         )
-        
+
         if let eventTap {
             runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
             if let runLoopSource {
                 CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
             }
             CGEvent.tapEnable(tap: eventTap, enable: true)
+            retryTimer?.invalidate()
+            retryTimer = nil
+            BrightnessManager.shared.refresh()
+            KeyboardBacklightManager.shared.refresh()
             log.info("Media key interception enabled")
         } else {
             log.error("macOS refused the media key event tap")
+            if retryTimer == nil {
+                retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+                    self?.start()
+                }
+            }
         }
     }
     
     func stop() {
+        retryTimer?.invalidate()
+        retryTimer = nil
         authorizationTimer?.invalidate()
         authorizationTimer = nil
         if let eventTap {
@@ -100,18 +113,18 @@ final class MediaKeyInterceptor {
     
     // MARK: - Event Handling
     
-    private func handleEvent(_ cgEvent: CGEvent) -> Unmanaged<CGEvent>? {
-        if cgEvent.type == .tapDisabledByTimeout || cgEvent.type == .tapDisabledByUserInput {
+    private func handleEvent(type: CGEventType, _ cgEvent: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let eventTap { CGEvent.tapEnable(tap: eventTap, enable: true) }
-            return Unmanaged.passRetained(cgEvent)
+            return Unmanaged.passUnretained(cgEvent)
         }
         guard cgEvent.type == kSystemDefinedEventType else {
-            return Unmanaged.passRetained(cgEvent)
+            return Unmanaged.passUnretained(cgEvent)
         }
         guard let nsEvent = NSEvent(cgEvent: cgEvent),
               nsEvent.type == .systemDefined,
               nsEvent.subtype.rawValue == 8 else {
-            return Unmanaged.passRetained(cgEvent)
+            return Unmanaged.passUnretained(cgEvent)
         }
         
         let data1 = nsEvent.data1
@@ -121,12 +134,12 @@ final class MediaKeyInterceptor {
         // 0xA = key down, 0xB = key up. Only handle key down.
         guard stateByte == 0xA,
               let keyType = NXKeyType(rawValue: keyCode) else {
-            return Unmanaged.passRetained(cgEvent)
+            return Unmanaged.passUnretained(cgEvent)
         }
         
         if (keyType == .soundUp || keyType == .soundDown || keyType == .mute)
             && !VolumeManager.shared.supportsVolumeControl {
-            return Unmanaged.passRetained(cgEvent)
+            return Unmanaged.passUnretained(cgEvent)
         }
 
         let flags = nsEvent.modifierFlags
@@ -142,6 +155,26 @@ final class MediaKeyInterceptor {
         }
         
         // Handle normal key press
+        switch keyType {
+        case .brightnessUp, .brightnessDown:
+            if command {
+                guard KeyboardBacklightManager.shared.canAdjust else {
+                    KeyboardBacklightManager.shared.refresh()
+                    return Unmanaged.passUnretained(cgEvent)
+                }
+            } else {
+                guard BrightnessManager.shared.canAdjust else {
+                    BrightnessManager.shared.refresh()
+                    return Unmanaged.passUnretained(cgEvent)
+                }
+            }
+        case .keyboardBrightnessUp, .keyboardBrightnessDown:
+            guard KeyboardBacklightManager.shared.canAdjust else {
+                KeyboardBacklightManager.shared.refresh()
+                return Unmanaged.passUnretained(cgEvent)
+            }
+        default: break
+        }
         handleKeyPress(keyType: keyType, option: option, shift: shift, command: command)
         return nil
     }
@@ -157,7 +190,7 @@ final class MediaKeyInterceptor {
             showHUD(for: keyType, command: command)
             return true
         case .none:
-            return true
+            return false
         }
     }
     

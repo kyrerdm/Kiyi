@@ -13,16 +13,21 @@ let downloadSneakSize: CGSize = .init(width: 65, height: 1)
 let batterySneakSize: CGSize = .init(width: 160, height: 1)
 
 let shadowPadding: CGFloat = 20
-@MainActor var openNotchSize: CGSize {
-    let base:CGSize = Defaults[.kiyiDesign] == "flow"
-        ? .init(width: Defaults[.kiyiFlowWidth], height: Defaults[.kiyiFlowHeight])
-        : .init(width: Defaults[.adaWidth], height: Defaults[.adaHeight])
-    guard BoringViewCoordinator.shared.currentView == .calendar else {return base}
-    let screen=NSScreen.main?.frame.size ?? CGSize(width:1280,height:800)
-    return CGSize(width:min(max(720,base.width),max(320,screen.width-48)),height:min(max(440,base.height),max(300,screen.height-120)))
+@MainActor private var kiyiBaseOpenSize:CGSize {
+    Defaults[.kiyiDesign] == "flow"
+        ? CGSize(width:Defaults[.kiyiFlowWidth],height:Defaults[.kiyiFlowHeight])
+        : CGSize(width:Defaults[.adaWidth],height:Defaults[.adaHeight])
 }
-// The transparent host also contains transient AirPods and battery wings.
-@MainActor var windowSize: CGSize { .init(width: max(680, openNotchSize.width), height: openNotchSize.height + shadowPadding) }
+@MainActor private func kiyiScreenSize(_ screenUUID:String?)->CGSize {
+    let screen=screenUUID.flatMap {NSScreen.screen(withUUID:$0)} ?? NSScreen.main
+    return screen?.frame.size ?? CGSize(width:1280,height:800)
+}
+@MainActor func kiyiOpenNotchSize(screenUUID:String?)->CGSize {
+    KiyiPanelLayoutPolicy.openSize(base:kiyiBaseOpenSize,calendar:BoringViewCoordinator.shared.currentView == .calendar,screen:kiyiScreenSize(screenUUID))
+}
+@MainActor func kiyiHostWindowSize(screenUUID:String?)->CGSize {
+    KiyiPanelLayoutPolicy.hostSize(base:kiyiBaseOpenSize,screen:kiyiScreenSize(screenUUID))
+}
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
 enum MusicPlayerImageSizes {

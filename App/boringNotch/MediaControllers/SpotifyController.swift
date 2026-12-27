@@ -10,17 +10,21 @@ import Combine
 import SwiftUI
 
 class SpotifyController: MediaControllerProtocol {
+    @MainActor
     func setFavorite(_ favorite: Bool) async {
-        guard !favoriteCommandInFlight else { return }
+        guard !favoriteCommandInFlight, isActive() else { return }
         favoriteCommandInFlight = true
+        favoriteRefreshTask?.cancel()
+        favoriteRefreshTask = nil
         defer { favoriteCommandInFlight = false }
         let track = playbackState.title
+        let artist = playbackState.artist
         let result = await XPCHelperClient.shared.setSpotifyFavorite(favorite, track: track)
-        guard playbackState.title == track else { return }
+        guard playbackState.title == track, playbackState.artist == artist else { return }
         if let result { playbackState.isFavorite = result }
-        else { await MainActor.run { NSSound.beep() } }
+        if result != favorite { NSSound.beep() }
     }
-    
+
     // MARK: - Properties
     @Published private var playbackState: PlaybackState = PlaybackState(
         bundleIdentifier: "com.spotify.client"
@@ -37,6 +41,12 @@ class SpotifyController: MediaControllerProtocol {
     var supportsFavorite: Bool { true }
 
     private var favoriteCommandInFlight = false
+    private var shuffleCommandInFlight = false
+    private var refreshInFlight = false
+    private var refreshPending = false
+    private var lastFavoriteRefresh = Date.distantPast
+    private var favoriteRefreshTask: Task<Void, Never>?
+    private var pollingTask: Task<Void, Never>?
 
     private var notificationTask: Task<Void, Never>?
     
@@ -48,9 +58,12 @@ class SpotifyController: MediaControllerProtocol {
     
     init() {
         setupPlaybackStateChangeObserver()
-        Task {
-            if isActive() {
-                await updatePlaybackInfo()
+        // Spotify's distributed notifications can be missed while its
+        // process is restarting. Poll metadata independently of Accessibility.
+        pollingTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                await self?.updatePlaybackInfo()
+                try? await Task.sleep(for: .seconds(2))
             }
         }
     }
@@ -69,6 +82,8 @@ class SpotifyController: MediaControllerProtocol {
     
     deinit {
         notificationTask?.cancel()
+        pollingTask?.cancel()
+        favoriteRefreshTask?.cancel()
         artworkFetchTask?.cancel()
     }
     
@@ -85,8 +100,23 @@ class SpotifyController: MediaControllerProtocol {
         await executeAndRefresh("set player position to \(time)")
     }
     
+    @MainActor
     func toggleShuffle() async {
-        await executeAndRefresh("set shuffling to not shuffling")
+        guard !shuffleCommandInFlight, isActive() else { return }
+        shuffleCommandInFlight = true
+        defer { shuffleCommandInFlight = false }
+        let command = """
+        tell application id "com.spotify.client"
+            set desiredShuffle to not shuffling
+            set shuffling to desiredShuffle
+            return shuffling
+        end tell
+        """
+        guard let result = try? await AppleScriptHelper.execute(command) else {
+            NSSound.beep()
+            return
+        }
+        playbackState.isShuffled = result.booleanValue
     }
     
     func toggleRepeat() async {
@@ -105,9 +135,25 @@ class SpotifyController: MediaControllerProtocol {
         NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == playbackState.bundleIdentifier }
     }
     
+    @MainActor
     func updatePlaybackInfo() async {
+        guard isActive(), !Task.isCancelled else { return }
+        if refreshInFlight {
+            refreshPending = true
+            return
+        }
+        refreshInFlight = true
+        repeat {
+            refreshPending = false
+            await refreshPlaybackInfo()
+        } while refreshPending && !Task.isCancelled && isActive()
+        refreshInFlight = false
+    }
+
+    @MainActor
+    private func refreshPlaybackInfo() async {
         guard let descriptor = try? await fetchPlaybackInfoAsync() else { return }
-        guard descriptor.numberOfItems >= 10 else { return }
+        guard descriptor.numberOfItems >= 10, !Task.isCancelled else { return }
         
         let isPlaying = descriptor.atIndex(1)?.booleanValue ?? false
         let currentTrack = descriptor.atIndex(2)?.stringValue ?? "Unknown"
@@ -129,23 +175,41 @@ class SpotifyController: MediaControllerProtocol {
             currentTime: currentTime,
             duration: duration,
             playbackRate: 1,
-            isShuffled: isShuffled,
+            isShuffled: shuffleCommandInFlight ? playbackState.isShuffled : isShuffled,
             repeatMode: isRepeating ? .all : .off,
             lastUpdated: Date(),
             artwork: nil,
             volume: Double(volumePercentage) / 100.0
         )
 
-        // Spotify's scripting dictionary has no writable favorite property.
-        // Read the actual desktop player's control instead of an optimistic local flag.
-        state.isFavorite = await XPCHelperClient.shared.spotifyFavorite(track: currentTrack)
-            ?? (currentTrack == playbackState.title && playbackState.isFavorite)
+        let sameTrack = currentTrack == playbackState.title && currentTrackArtist == playbackState.artist
+        state.isFavorite = sameTrack && playbackState.isFavorite
 
         if artworkURL == lastArtworkURL, let existingArtwork = self.playbackState.artwork {
             state.artwork = existingArtwork
         }
 
-    playbackState = state
+        playbackState = state
+        if !sameTrack {
+            favoriteRefreshTask?.cancel()
+            favoriteRefreshTask = nil
+            lastFavoriteRefresh = .distantPast
+        }
+        if favoriteRefreshTask == nil && !favoriteCommandInFlight && currentTrack != "Unknown",
+           Date().timeIntervalSince(lastFavoriteRefresh) >= 8 {
+                lastFavoriteRefresh = Date()
+                favoriteRefreshTask = Task { @MainActor [weak self] in
+                    let favorite = await XPCHelperClient.shared.spotifyFavorite(track: currentTrack)
+                    guard !Task.isCancelled, let self else { return }
+                    self.favoriteRefreshTask = nil
+                    guard !self.favoriteCommandInFlight,
+                          self.playbackState.title == currentTrack,
+                          self.playbackState.artist == currentTrackArtist else { return }
+                    if let favorite, self.playbackState.isFavorite != favorite {
+                        self.playbackState.isFavorite = favorite
+                    }
+                }
+        }
 
         if !artworkURL.isEmpty, let url = URL(string: artworkURL) {
             guard artworkURL != lastArtworkURL || state.artwork == nil else { return }
@@ -179,7 +243,7 @@ class SpotifyController: MediaControllerProtocol {
 // MARK: - Private Methods
     
     private func executeCommand(_ command: String) async {
-        let script = "tell application \"Spotify\" to \(command)"
+        let script = "tell application id \"com.spotify.client\" to \(command)"
         try? await AppleScriptHelper.executeVoid(script)
     }
 
@@ -191,8 +255,7 @@ class SpotifyController: MediaControllerProtocol {
     
     private func fetchPlaybackInfoAsync() async throws -> NSAppleEventDescriptor? {
         let script = """
-        tell application "Spotify"
-            set isRunning to true
+        tell application id "com.spotify.client"
             try
                 set playerState to player state is playing
                 set currentTrackName to name of current track

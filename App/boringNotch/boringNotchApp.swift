@@ -69,6 +69,7 @@ struct DynamicNotchApp: App {
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var explicitMenuBarQuit = false
     private var layoutSubscription: AnyCancellable?
+    private var tabLayoutSubscription: AnyCancellable?
     var statusItem: NSStatusItem?
     var windows: [String: NSWindow] = [:] // UUID -> NSWindow
     var viewModels: [String: BoringViewModel] = [:] // UUID -> BoringViewModel
@@ -278,7 +279,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func createBoringNotchWindow(for screen: NSScreen, with viewModel: BoringViewModel) -> NSWindow {
-        let rect = NSRect(x: 0, y: 0, width: windowSize.width, height: windowSize.height)
+        let rect = NSRect(origin:.zero,size:kiyiHostWindowSize(screenUUID:screen.displayUUID))
         let styleMask: NSWindow.StyleMask = [.borderless, .nonactivatingPanel, .utilityWindow, .hudWindow]
         
         let window = BoringNotchSkyLightWindow(contentRect: rect, styleMask: styleMask, backing: .buffered, defer: false)
@@ -290,10 +291,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             window.disableSkyLight()
         }
 
-        window.contentView = NSHostingView(
-            rootView: ContentView()
-                .environmentObject(viewModel)
-        )
+        let host=NSHostingView(rootView:ContentView().environmentObject(viewModel))
+        host.sizingOptions=[]
+        window.contentView=host
 
         window.orderFrontRegardless()
         window.observeFullscreen(viewModel)
@@ -318,7 +318,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let screenFrame = screen.frame
-        let size = windowSize
+        let size = kiyiHostWindowSize(screenUUID:screen.displayUUID)
         let frame = CGRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
                            width: size.width, height: size.height)
         if window.frame != frame { window.setFrame(frame, display: true) }
@@ -487,16 +487,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        layoutSubscription = Publishers.Merge(
-            Defaults.publisher(keys: .adaWidth, .adaHeight, .kiyiDesign, .kiyiFlowWidth, .kiyiFlowHeight, options: []).map { _ in () },
-            coordinator.$currentView.dropFirst().map { _ in () })
+        tabLayoutSubscription = coordinator.$currentView.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if self.vm.notchState == .open { self.vm.refreshLayout() }
+                for viewModel in self.viewModels.values where viewModel.notchState == .open {
+                    viewModel.refreshLayout()
+                }
+            }
+        layoutSubscription = Defaults.publisher(keys: .adaWidth, .adaHeight, .kiyiDesign, .kiyiFlowWidth, .kiyiFlowHeight, options: [])
             .debounce(for: .milliseconds(16), scheduler: DispatchQueue.main)
             .sink { [weak self] in
-                guard let self else { return }
-                if self.vm.notchState == .open { self.vm.notchSize = openNotchSize }
-                for vm in self.viewModels.values where vm.notchState == .open { vm.notchSize = openNotchSize }
-                self.adjustWindowPosition()
-                self.setupDragDetectors()
+                self?.adjustWindowPosition()
             }
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("kiyi.showSettings"), object: nil, queue: .main) { _ in SettingsWindowController.shared.showWindow() }
         NotificationCenter.default.addObserver(forName: Notification.Name("kiyi.languageChanged"), object: nil, queue: .main) { _ in
@@ -508,6 +511,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         AdaAirPods.shared.start()
         AdaLockScreen.shared.start()
         KiyiGelgitController.shared.start()
+        MediaKeyInterceptor.shared.start()
         if Defaults[.hudReplacement] && !MediaKeyInterceptor.shared.isAuthorized
             && !UserDefaults.standard.bool(forKey: "kiyiHUDPermissionRequestedV1") {
             UserDefaults.standard.set(true, forKey: "kiyiHUDPermissionRequestedV1")
@@ -586,9 +590,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 if let window = windows[uuid], let viewModel = viewModels[uuid] {
                     positionWindow(window, on: screen, changeAlpha: changeAlpha)
 
-                    if viewModel.notchState == .closed {
-                        viewModel.close()
-                    }
+                    viewModel.refreshLayout()
                 }
             }
         } else {
@@ -617,9 +619,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if let window = window {
                 positionWindow(window, on: selectedScreen, changeAlpha: changeAlpha)
 
-                if vm.notchState == .closed {
-                    vm.close()
-                }
+                vm.refreshLayout()
             }
         }
     }

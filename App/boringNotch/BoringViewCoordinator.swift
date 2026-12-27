@@ -52,6 +52,7 @@ class BoringViewCoordinator: ObservableObject {
 
     private var presentation = KiyiPresentationPolicy(startedAt: ProcessInfo.processInfo.systemUptime)
     private var openPanels: Set<UUID> = []
+    var hasOpenPanels: Bool { !openPanels.isEmpty }
     var isPresentationReady: Bool { ProcessInfo.processInfo.systemUptime >= presentation.readyAt }
 
     func setPanelOpen(_ open: Bool, id: UUID) {
@@ -61,7 +62,8 @@ class BoringViewCoordinator: ObservableObject {
 
     func beginTransient(_ kind: KiyiTransientKind, duration: TimeInterval) -> Bool {
         guard presentation.request(kind, now: ProcessInfo.processInfo.systemUptime,
-                                   duration: duration, panelOpen: !openPanels.isEmpty) else { return false }
+                                   duration: duration, panelOpen: !openPanels.isEmpty,
+                                   showHUDInOpenPanel: Defaults[.showOpenNotchHUD]) else { return false }
         // Cross-source timers cannot leave a second surface behind.
         if kind != .airpods { AdaAirPods.shared.dismissConnection() }
         if kind != .music || sneakPeek.type != .music { sneakPeek.show = false }

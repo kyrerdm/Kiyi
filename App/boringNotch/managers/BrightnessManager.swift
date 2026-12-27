@@ -15,6 +15,7 @@ final class BrightnessManager: ObservableObject {
 	private let visibleDuration: TimeInterval = 1.2
 	private let client = XPCHelperClient.shared
 	private var pendingAdjustment: Task<Void, Never>?
+	private(set) var canAdjust = false
 
 	private init() { refresh() }
 
@@ -22,7 +23,9 @@ final class BrightnessManager: ObservableObject {
 
 	func refresh() {
 		Task { @MainActor in
-			if let current = await client.currentScreenBrightness() {
+			let current = await client.currentScreenBrightness()
+			canAdjust = current != nil
+			if let current {
 				publish(brightness: current, touchDate: false)
 			}
 		}
@@ -40,10 +43,13 @@ final class BrightnessManager: ObservableObject {
 		let previous = pendingAdjustment
 		pendingAdjustment = Task { @MainActor in
 			await previous?.value
-			let current = await client.currentScreenBrightness() ?? rawBrightness
+			guard let current = await client.currentScreenBrightness() else {
+                canAdjust = false
+                return
+            }
 			let level = target(current)
 			guard await client.setScreenBrightness(level) else {
-				refresh()
+				canAdjust = false
 				return
 			}
 			publish(brightness: level, touchDate: true)
@@ -75,6 +81,7 @@ final class KeyboardBacklightManager: ObservableObject {
 
 	private let visibleDuration: TimeInterval = 1.2
 	private let client = XPCHelperClient.shared
+	private(set) var canAdjust = false
 
 	private init() { refresh() }
 
@@ -82,7 +89,9 @@ final class KeyboardBacklightManager: ObservableObject {
 
 	func refresh() {
 		Task { @MainActor in
-			if let current = await client.currentKeyboardBrightness() {
+			let current = await client.currentKeyboardBrightness()
+			canAdjust = current != nil
+			if let current {
 				publish(brightness: current, touchDate: false)
 			}
 		}
@@ -93,11 +102,11 @@ final class KeyboardBacklightManager: ObservableObject {
 			let starting = await client.currentKeyboardBrightness() ?? rawBrightness
 			let target = max(0, min(1, starting + delta))
 			let ok = await client.setKeyboardBrightness(target)
-			if ok {
-				publish(brightness: target, touchDate: true)
-			} else {
-				refresh()
+			guard ok else {
+				canAdjust = false
+				return
 			}
+			publish(brightness: target, touchDate: true)
 			BoringViewCoordinator.shared.toggleSneakPeek(
 				status: true,
 				type: .backlight,

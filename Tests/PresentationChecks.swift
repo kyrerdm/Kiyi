@@ -17,6 +17,8 @@ import Foundation
         precondition(policy.active == .hud, "A stale source cannot dismiss another source")
         precondition(!policy.request(.airpods, now: 105, duration: 4, panelOpen: true))
         precondition(!policy.request(.hud, now: 105, duration: 1, panelOpen: true))
+        precondition(policy.request(.hud, now: 105, duration: 1, panelOpen: true, showHUDInOpenPanel: true))
+        precondition(!policy.request(.music, now: 107, duration: 1, panelOpen: true, showHUDInOpenPanel: true))
         policy.clear()
         precondition(policy.active == nil)
         precondition(policy.request(.music, now: 108, duration: 2, panelOpen: false))

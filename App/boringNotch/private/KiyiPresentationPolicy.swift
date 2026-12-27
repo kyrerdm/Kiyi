@@ -13,8 +13,9 @@ struct KiyiPresentationPolicy {
     private(set) var active: KiyiTransientKind?
     private var expiresAt: TimeInterval = 0
     init(startedAt: TimeInterval) { readyAt = startedAt + 2.5 }
-    mutating func request(_ kind: KiyiTransientKind, now: TimeInterval, duration: TimeInterval, panelOpen: Bool) -> Bool {
-        guard !panelOpen, kind == .hud || now >= readyAt else { return false }
+    mutating func request(_ kind: KiyiTransientKind, now: TimeInterval, duration: TimeInterval, panelOpen: Bool, showHUDInOpenPanel: Bool = false) -> Bool {
+        guard !panelOpen || (kind == .hud && showHUDInOpenPanel),
+              kind == .hud || now >= readyAt else { return false }
         if let active, now < expiresAt, kind.priority < active.priority { return false }
         active = kind
         expiresAt = now + duration

@@ -214,19 +214,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
         
         let bundleID = playbackState.bundleIdentifier
         if !bundleID.isEmpty {
-            if bundleID == "com.spotify.client" {
-             guard spotifyIsRunning() else { return }
-             let title = playbackState.title
-             let artist = playbackState.artist
-             let favorite = await XPCHelperClient.shared.spotifyFavorite(track: title)
-             let shuffled = try? await AppleScriptHelper.execute("tell application id \"com.spotify.client\" to return shuffling")
-             guard playbackState.bundleIdentifier == bundleID,
-                   playbackState.title == title, playbackState.artist == artist else { return }
-             if let favorite { playbackState.isFavorite = favorite }
-             if let shuffled { playbackState.isShuffled = shuffled.booleanValue }
-             return
-         }
-         if bundleID == "com.apple.Music" {
+            if bundleID == "com.apple.Music" {
                 let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music")
                 if !runningApps.isEmpty {
                     let script = "tell application \"Music\" to set sound volume to \(volumePercentage)"
@@ -235,7 +223,7 @@ final class NowPlayingController: ObservableObject, MediaControllerProtocol {
             } else if bundleID == "com.spotify.client" {
                 let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client")
                 if !runningApps.isEmpty {
-                    let script = "tell application \"Spotify\" to set sound volume to \(volumePercentage)"
+                    let script = "tell application id \"com.spotify.client\" to set sound volume to \(volumePercentage)"
                     try? await AppleScriptHelper.executeVoid(script)
                 }
             }

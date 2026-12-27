@@ -186,6 +186,7 @@ class MusicManager: ObservableObject {
 
         // Set new active controller
         activeController = controller
+        hasPlaybackBaseline = false
         
         self.canFavoriteTrack = controller.supportsFavorite
 
@@ -198,6 +199,8 @@ class MusicManager: ObservableObject {
     private func updateFromPlaybackState(_ state: PlaybackState) {
         let canAnnounce = hasPlaybackBaseline
         let playbackStarted = state.isPlaying && !self.isPlaying
+        let trackChanged = state.title != songTitle || state.artist != artistName
+            || state.album != album || state.bundleIdentifier != bundleIdentifier
         // Check for playback state changes (playing/paused)
         if state.isPlaying != self.isPlaying {
             NSLog("Playback state changed: \(state.isPlaying ? "Playing" : "Paused")")
@@ -304,8 +307,8 @@ class MusicManager: ObservableObject {
         }
         // Announce real playback/track transitions once, after metadata is stored.
         // Artwork arriving later and the initial playing snapshot are not transitions.
-        if canAnnounce, state.isPlaying, !state.title.isEmpty, !state.artist.isEmpty,
-           playbackStarted || titleChanged || artistChanged || albumChanged || bundleChanged {
+        if canAnnounce, state.isPlaying, !state.title.isEmpty, state.title != "Unknown",
+           playbackStarted || trackChanged {
             updateSneakPeek()
         }
     }

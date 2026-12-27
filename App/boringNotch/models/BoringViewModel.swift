@@ -195,6 +195,12 @@ class BoringViewModel: NSObject, ObservableObject {
         return false
     }
 
+    var hostingSize:CGSize {kiyiHostWindowSize(screenUUID:screenUUID)}
+    func refreshLayout() {
+        closedNotchSize=getClosedNotchSize(screenUUID:screenUUID)
+        notchSize=notchState == .open ? kiyiOpenNotchSize(screenUUID:screenUUID) : closedNotchSize
+    }
+
     func open() {
         guard !hideOnClosed else { return }
         // A track notification is a shortcut into the player, even if Shelf was last used.
@@ -203,7 +209,7 @@ class BoringViewModel: NSObject, ObservableObject {
             coordinator.sneakPeek.show = false
         }
         coordinator.setPanelOpen(true, id: presentationID)
-        self.notchSize = openNotchSize
+        self.notchSize = kiyiOpenNotchSize(screenUUID:screenUUID)
         self.notchState = .open
         
         // Force music information update when notch is opened
@@ -211,6 +217,8 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     func close() {
+        // A geometry refresh of an already closed display is not a user close.
+        guard notchState == .open else {refreshLayout();return}
         // Do not close while a share picker or sharing service is active
         if SharingStateManager.shared.preventNotchClose {
             return
@@ -223,6 +231,7 @@ class BoringViewModel: NSObject, ObservableObject {
         if coordinator.sneakPeek.type == .music { coordinator.sneakPeek.show = false }
         self.edgeAutoOpenActive = false
 
+        guard !coordinator.hasOpenPanels else {return}
         // Set the current view to shelf if it contains files and the user enables openShelfByDefault
         // Otherwise, if the user has not enabled openLastShelfByDefault, set the view to home
     if !ShelfStateViewModel.shared.isEmpty && Defaults[.openShelfByDefault] {

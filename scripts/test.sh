@@ -96,3 +96,16 @@ if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
     echo 'SKIP: calendar UI snapshots require a completed Xcode build with Defaults.o'
   fi
 fi
+
+if [ "${KIYI_RUNTIME_WINDOW_TESTS:-0}" = "1" ]; then
+  kiyi_navigation_products="$PWD/build/ReleaseDerived/Build/Products/Release"
+  if [ ! -f "$kiyi_navigation_products/Defaults.o" ]; then
+    kiyi_navigation_products="$PWD/build/ForkDerived/Build/Products/Debug"
+  fi
+  swiftc -swift-version 5 -module-cache-path "$PWD/build/module-cache" -I "$kiyi_navigation_products" \
+    App/boringNotch/private/KiyiPanelLayoutPolicy.swift App/boringNotch/private/KiyiFullscreenPanel.swift \
+    App/boringNotch/private/KiyiHitRegion.swift App/boringNotch/private/KiyiLockHosting.swift \
+    App/boringNotch/models/BoringViewModel.swift Tests/PanelNavigationStubs.swift Tests/PanelNavigationChecks.swift \
+    "$kiyi_navigation_products/Defaults.o" -o build/checks/panel-navigation-checks
+  build/checks/panel-navigation-checks
+fi
