@@ -8,22 +8,53 @@ private final class KiyiPasswordPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private final class KiyiPrivacyBackdrop: NSVisualEffectView {
+    private let veil = NSView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        material = .hudWindow
+        blendingMode = .behindWindow
+        state = .active
+        appearance = NSAppearance(named: .darkAqua)
+        veil.frame = bounds
+        veil.autoresizingMask = [.width, .height]
+        veil.wantsLayer = true
+        addSubview(veil)
+        conceal()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func conceal() { veil.layer?.backgroundColor = NSColor.black.cgColor }
+
+    func showBlur() {
+        let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        veil.layer?.backgroundColor = NSColor.black.withAlphaComponent(opaque ? 1 : 0.46).cgColor
+    }
+}
+
 @MainActor
 final class KiyiAppLockWindow: NSObject, NSWindowDelegate {
     private var panel: KiyiPasswordPanel?
     private var shields: [NSPanel] = []
     private weak var previousKeyWindow: NSWindow?
     private weak var model: KiyiAppLock?
+    private var fadeTask: Task<Void, Never>?
 
     func coverDisplays() {
+        fadeTask?.cancel()
+        fadeTask = nil
         if shields.map(\.frame) != NSScreen.screens.map(\.frame) {
             uncoverDisplays()
             shields = NSScreen.screens.map { screen in
                 let shield = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                                      backing: .buffered, defer: false, screen: screen)
                 shield.setFrame(screen.frame, display: false)
-                shield.backgroundColor = .black
-                shield.isOpaque = true
+                shield.backgroundColor = .clear
+                shield.isOpaque = false
+                shield.contentView = KiyiPrivacyBackdrop(frame: NSRect(origin: .zero, size: screen.frame.size))
+                shield.identifier = NSUserInterfaceItemIdentifier("KiyiPrivacyBackdrop")
                 shield.hasShadow = false
                 shield.hidesOnDeactivate = false
                 shield.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -33,19 +64,60 @@ final class KiyiAppLockWindow: NSObject, NSWindowDelegate {
                 return shield
             }
         }
-        shields.forEach { $0.orderFrontRegardless() }
+        for shield in shields {
+            (shield.contentView as? KiyiPrivacyBackdrop)?.conceal()
+            shield.alphaValue = 1
+            shield.ignoresMouseEvents = false
+            shield.orderFrontRegardless()
+        }
     }
 
-    func uncoverDisplays() { shields.forEach { $0.orderOut(nil) } }
+    func showBlur() {
+        for shield in shields { (shield.contentView as? KiyiPrivacyBackdrop)?.showBlur() }
+    }
+
+    func uncoverDisplays() {
+        fadeTask?.cancel()
+        fadeTask = nil
+        for shield in shields { shield.orderOut(nil) }
+    }
+
+    func reveal(_ app: NSRunningApplication) {
+        fadeTask?.cancel()
+        for shield in shields { shield.ignoresMouseEvents = true }
+        fadeTask = Task { @MainActor [weak self] in
+            // Give WindowServer time to show the authenticated app beneath the blur.
+            for _ in 0..<5 where app.isHidden && !app.isTerminated {
+                do { try await Task.sleep(for: .milliseconds(24)) } catch { return }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.showBlur()
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                let clock = ContinuousClock()
+                let start = clock.now
+                while !Task.isCancelled {
+                    let elapsed = start.duration(to: clock.now).components
+                    let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+                    let progress = min(1, seconds / 0.25)
+                    let opacity = 1 - progress * progress * (3 - 2 * progress)
+                    for shield in self.shields { shield.alphaValue = opacity }
+                    if progress >= 1 { break }
+                    do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            self.uncoverDisplays()
+        }
+    }
 
     func present(model: KiyiAppLock, takeFocus: Bool) {
         self.model = model
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
                 ?? NSScreen.main else { return }
-        let width = min(440, screen.frame.width - 32)
-        let height: CGFloat = 230
-        let top = screen.frame.maxY - max(2, screen.safeAreaInsets.top * 0.15)
-        let frame = NSRect(x: screen.frame.midX - width / 2, y: top - height, width: width, height: height)
+        let width = min(420, screen.visibleFrame.width - 32)
+        let height: CGFloat = 268
+        let frame = NSRect(x: screen.visibleFrame.midX - width / 2, y: screen.visibleFrame.midY - height / 2,
+                           width: width, height: height)
         if panel?.isVisible != true { previousKeyWindow = NSApp.keyWindow }
         let window = panel ?? makePanel(frame: frame)
         panel = window
@@ -62,12 +134,12 @@ final class KiyiAppLockWindow: NSObject, NSWindowDelegate {
         panel.orderFrontRegardless()
     }
 
-    func dismiss() {
+    func dismiss(restoreFocus: Bool = true) {
         let restore = panel?.isKeyWindow == true
         panel?.orderOut(nil)
         panel?.contentView = nil
         BoringViewCoordinator.shared.setPrivacyPromptVisible(false)
-        if restore, NSApp.isActive, previousKeyWindow?.isVisible == true { previousKeyWindow?.makeKey() }
+        if restoreFocus, restore, NSApp.isActive, previousKeyWindow?.isVisible == true { previousKeyWindow?.makeKey() }
         previousKeyWindow = nil
     }
 
@@ -120,61 +192,74 @@ private struct KiyiAppLockForm: View {
         model.busy || model.savingPassword || model.isConcealing || model.secondsUntilRetry > 0
     }
 
+    private var canSubmit: Bool {
+        !disabled && (model.configuration.pinLength?.accepts(password) ?? !password.isEmpty)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "lock.shield.fill").foregroundStyle(.teal)
-                Text(KiyiL("Uygulama Kilidi")).font(.system(size: 11, weight: .semibold))
-                Spacer()
-                Button { model.cancel() } label: {
-                    Image(systemName: "xmark").frame(width: 26, height: 26)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(KiyiL("Vazgeç"))
-                .keyboardShortcut(.cancelAction)
-            }
-            HStack(spacing: 11) {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 13) {
                 if let icon = request.icon {
-                    Image(nsImage: icon).resizable().scaledToFit().frame(width: 35, height: 35)
+                    Image(nsImage: icon).resizable().scaledToFit().frame(width: 44, height: 44)
+                } else {
+                    Image(systemName: "lock.shield.fill").font(.system(size: 24)).foregroundStyle(.teal)
+                        .frame(width: 44, height: 44)
+                        .background(.teal.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(request.title).font(.system(size: 21, weight: .semibold)).lineLimit(1)
-                    Text(KiyiL(request.detail)).font(.system(size: 12)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(request.title).font(.system(size: 23, weight: .semibold)).lineLimit(1)
+                    Text(KiyiL(request.detail)).font(.system(size: 13)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: 0)
             }
-            HStack(spacing: 9) {
-                SecureField(KiyiL("Kıyı parolası"), text: $password)
-                    .textFieldStyle(.plain)
-                    .padding(10)
-                    .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
-                    .focused($focused)
-                    .defaultFocus($focused, true)
-                    .onSubmit(submit)
-                    .disabled(disabled)
+
+            SecureField(KiyiL(model.configuration.pinLength == nil ? "Kıyı parolası" : "Kıyı PIN’i"), text: $password)
+                .font(.system(size: 15))
+                .textFieldStyle(.plain)
+                .padding(12)
+                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10).strokeBorder(
+                        focused ? Color.teal.opacity(0.85) : .white.opacity(0.13), lineWidth: 1
+                    ).allowsHitTesting(false)
+                }
+                .focused($focused)
+                .defaultFocus($focused, true)
+                .onSubmit(submit)
+                .onChange(of: password) { _, value in
+                    if let length = model.configuration.pinLength { password = length.digits(from: value) }
+                }
+                .disabled(model.isConcealing)
+
+            Text(message)
+                .font(.system(size: 11)).foregroundStyle(model.error == nil ? Color.secondary : Color.orange)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 15, alignment: .topLeading)
+                .accessibilityHidden(message.isEmpty)
+
+            HStack(spacing: 10) {
+                Spacer()
+                Button(KiyiL("Vazgeç")) { model.cancel() }
+                    .buttonStyle(.bordered).keyboardShortcut(.cancelAction)
                 Button(action: submit) {
                     if model.busy || model.isConcealing { ProgressView().controlSize(.small).frame(minWidth: 54) }
-                    else { Text(KiyiL("Onayla")) }
+                    else { Text(KiyiL(request.icon == nil ? "Onayla" : "Kilidi aç")) }
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.teal)
                 .controlSize(.large)
-                .disabled(disabled || password.isEmpty)
+                .disabled(!canSubmit)
             }
-            Text(message)
-                .font(.system(size: 11)).foregroundStyle(model.error == nil ? Color.secondary : Color.orange)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(message.isEmpty)
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 23).padding(.top, 22).padding(.bottom, 13)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(23)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .background {
-            UnevenRoundedRectangle(bottomLeadingRadius: 24, bottomTrailingRadius: 24)
-                .fill(Color(red: 0.065, green: 0.085, blue: 0.095))
-                .shadow(color: .black.opacity(0.3), radius: 16, y: 5)
+            RoundedRectangle(cornerRadius: 23)
+                .fill(Color(red: 0.072, green: 0.09, blue: 0.10))
+                .overlay { RoundedRectangle(cornerRadius: 23).strokeBorder(.white.opacity(0.12)) }
         }
-        .offset(y: visible ? 0 : -5)
+        .offset(y: visible ? 0 : 6)
         .opacity(visible ? 1 : 0)
         .onAppear {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { visible = true }
@@ -192,7 +277,7 @@ private struct KiyiAppLockForm: View {
     }
 
     private func submit() {
-        guard !password.isEmpty, !disabled else { return }
+        guard canSubmit else { return }
         let entered = password
         password = ""
         model.submit(entered, for: request.id)
@@ -261,9 +346,15 @@ struct KiyiAppLockSettings: View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(KiyiL("Korumayı etkinleştir"), isOn: Binding(get: { model.active }, set: model.setEnabled))
                 .disabled(!model.configuration.hasPassword || model.configuration.apps.isEmpty)
-            Toggle(KiyiL("Uygulamadan ayrılınca yeniden kilitle"), isOn: Binding(get: {
-                model.configuration.relockOnSwitch
-            }, set: model.changeRelock))
+            Picker(KiyiL("Yeniden kilitle"), selection: Binding(get: {
+                model.configuration.effectiveRelock
+            }, set: model.changeRelock)) {
+                ForEach(KiyiAppRelockMode.allCases) { mode in
+                    Text(KiyiL(mode.title)).tag(mode)
+                }
+            }
+            Text(KiyiL("Süre, uygulamadan ayrılınca başlar. Uyku ve ekran kilidi korumayı hemen devreye alır."))
+                .font(.callout).foregroundStyle(.secondary)
             if let issue = model.privacyIssue {
                 Label(KiyiL(issue), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
@@ -348,6 +439,7 @@ private struct KiyiAppLockPasswordEditor: View {
     @State private var password = ""
     @State private var confirmation = ""
     @State private var showError = false
+    @State private var length: KiyiAppLockPINLength = .six
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -357,8 +449,18 @@ private struct KiyiAppLockPasswordEditor: View {
                                   : "Yalnızca Kıyı için ayrı bir parola seç."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if changing { SecureField(KiyiL("Mevcut Kıyı parolası"), text: $current) }
-            SecureField(KiyiL("Yeni Kıyı parolası"), text: $password)
-            SecureField(KiyiL("Yeni parolayı tekrar gir"), text: $confirmation)
+            Picker(KiyiL("PIN uzunluğu"), selection: $length) {
+                ForEach(KiyiAppLockPINLength.allCases) { option in
+                    Text(String(format: KiyiL("%lld hane"), Int64(option.rawValue))).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .onAppear { length = model.configuration.pinLength ?? .six }
+            .onChange(of: length) { _, _ in password = ""; confirmation = "" }
+            SecureField(KiyiL("Yeni Kıyı PIN’i"), text: $password)
+                .onChange(of: password) { _, value in password = length.digits(from: value) }
+            SecureField(KiyiL("Yeni PIN’i tekrar gir"), text: $confirmation)
+                .onChange(of: confirmation) { _, value in confirmation = length.digits(from: value) }
             if showError, let error = model.passwordError { Text(KiyiL(error)).foregroundStyle(.red) }
             HStack {
                 if model.savingPassword { ProgressView().controlSize(.small) }
@@ -366,7 +468,8 @@ private struct KiyiAppLockPasswordEditor: View {
                 Button(KiyiL("Vazgeç")) { dismiss() }.keyboardShortcut(.cancelAction)
                     .disabled(model.savingPassword)
                 Button(KiyiL("Kaydet"), action: save).keyboardShortcut(.defaultAction)
-                    .disabled(password.isEmpty || confirmation.isEmpty || (changing && current.isEmpty) || model.savingPassword)
+                    .disabled(!length.accepts(password) || !length.accepts(confirmation)
+                              || (changing && current.isEmpty) || model.savingPassword)
             }
         }
         .textFieldStyle(.roundedBorder)
@@ -378,12 +481,14 @@ private struct KiyiAppLockPasswordEditor: View {
         let proposed = password
         let repeated = confirmation
         let old = current
+        let pinLength = length
         current = ""
         password = ""
         confirmation = ""
         showError = true
         Task { @MainActor in
-            if await model.savePassword(proposed, confirmation: repeated, current: old, recovering: recovering) {
+            if await model.savePassword(proposed, confirmation: repeated, current: old,
+                                        recovering: recovering, pinLength: pinLength) {
                 dismiss()
             }
         }

@@ -6,9 +6,24 @@ enum KiyiAppLockCredentialError: Error {
     case invalidPassword, unavailable
 }
 
+enum KiyiAppLockPINLength: Int, CaseIterable, Codable, Identifiable {
+    case four = 4, six = 6, eight = 8
+
+    var id: Self { self }
+
+    func accepts(_ value: String) -> Bool {
+        value.utf8.count == rawValue && value.utf8.allSatisfy { (48...57).contains($0) }
+    }
+
+    func digits(from value: String) -> String {
+        String(decoding: value.utf8.lazy.filter { (48...57).contains($0) }.prefix(rawValue), as: UTF8.self)
+    }
+}
+
 struct KiyiAppLockPasswordRecord: Codable {
     private let salt: Data
     private let verifier: Data
+    private let pinLength: KiyiAppLockPINLength?
     private static let rounds: UInt32 = 600_000
     private static let saltSize = 16
     private static let verifierSize = Int(CC_SHA256_DIGEST_LENGTH)
@@ -17,18 +32,18 @@ struct KiyiAppLockPasswordRecord: Codable {
         password.utf8.count <= 256 && password.count >= 8
     }
 
-    static func create(_ password: String) throws -> Self {
-        guard accepts(password) else { throw KiyiAppLockCredentialError.invalidPassword }
+    static func create(_ password: String, pinLength: KiyiAppLockPINLength? = nil) throws -> Self {
+        guard pinLength?.accepts(password) ?? accepts(password) else { throw KiyiAppLockCredentialError.invalidPassword }
         var salt = Data(count: saltSize)
         let status = salt.withUnsafeMutableBytes {
             SecRandomCopyBytes(kSecRandomDefault, saltSize, $0.baseAddress!)
         }
         guard status == errSecSuccess else { throw KiyiAppLockCredentialError.unavailable }
-        return Self(salt: salt, verifier: try derive(password, salt: salt))
+        return Self(salt: salt, verifier: try derive(password, salt: salt), pinLength: pinLength)
     }
 
     func matches(_ password: String) throws -> Bool {
-        guard Self.accepts(password) else { return false }
+        guard pinLength?.accepts(password) ?? Self.accepts(password) else { return false }
         guard salt.count == Self.saltSize, verifier.count == Self.verifierSize else {
             throw KiyiAppLockCredentialError.unavailable
         }
@@ -82,8 +97,8 @@ actor KiyiAppLockCredentials {
         return try JSONDecoder().decode(KiyiAppLockPasswordRecord.self, from: data).matches(password)
     }
 
-    func save(_ password: String, replacingExisting: Bool) throws {
-        let data = try JSONEncoder().encode(KiyiAppLockPasswordRecord.create(password))
+    func save(_ password: String, replacingExisting: Bool, pinLength: KiyiAppLockPINLength? = nil) throws {
+        let data = try JSONEncoder().encode(KiyiAppLockPasswordRecord.create(password, pinLength: pinLength))
         var request = query
         request[kSecValueData as String] = data
         let status = SecItemAdd(request as CFDictionary, nil)

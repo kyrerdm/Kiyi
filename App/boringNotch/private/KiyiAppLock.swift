@@ -31,11 +31,35 @@ struct KiyiProtectedApp: Codable, Equatable, Identifiable {
     }
 }
 
+enum KiyiAppRelockMode: String, Codable, CaseIterable, Identifiable {
+    case immediately, twoMinutes, threeMinutes, whenClosed
+    var id: Self { self }
+    var delay: Duration? {
+        switch self {
+        case .immediately: .zero
+        case .twoMinutes: .seconds(120)
+        case .threeMinutes: .seconds(180)
+        case .whenClosed: nil
+        }
+    }
+    var title: String {
+        switch self {
+        case .immediately: "Hemen"
+        case .twoMinutes: "2 dakika sonra"
+        case .threeMinutes: "3 dakika sonra"
+        case .whenClosed: "Uygulamadan çıkınca"
+        }
+    }
+}
+
 struct KiyiAppLockConfiguration: Codable, Equatable {
     var apps: [KiyiProtectedApp] = []
     var enabled = false
     var hasPassword = false
     var relockOnSwitch = true
+    var relockMode: KiyiAppRelockMode?
+    var pinLength: KiyiAppLockPINLength?
+    var effectiveRelock: KiyiAppRelockMode { relockMode ?? (relockOnSwitch ? .immediately : .whenClosed) }
 }
 
 @MainActor
@@ -46,7 +70,7 @@ final class KiyiAppLock: ObservableObject {
         case unlock(KiyiAppLockProcess)
         case disable
         case select([KiyiProtectedApp])
-        case changeRelock(Bool)
+        case changeRelock(KiyiAppRelockMode)
     }
 
     struct Request: Identifiable {
@@ -74,6 +98,7 @@ final class KiyiAppLock: ObservableObject {
     private var session = KiyiAppLockSession()
     private var observers = Set<AnyCancellable>()
     private var retryTicker: Task<Void, Never>?
+    private var pendingRelocks: [KiyiAppLockProcess: Task<Void, Never>] = [:]
     private var concealment: Task<Void, Never>?
     private var concealmentID: UUID?
     private var verificationID: UUID?
@@ -120,16 +145,22 @@ final class KiyiAppLock: ObservableObject {
     }
 
     func cancel() {
+        clearRequest()
+        window.uncoverDisplays()
+        window.dismiss()
+    }
+
+    private func clearRequest() {
         request = nil
         error = nil
         verificationID = nil
         retryTicker?.cancel()
         stopConcealment()
-        window.dismiss()
     }
 
     func lockAll() {
         session.revokeAll()
+        cancelRelocks()
         cancel()
         if active { hideLockedApps() }
     }
@@ -153,11 +184,11 @@ final class KiyiAppLock: ObservableObject {
         } else { applySelection(valid) }
     }
 
-    func changeRelock(_ enabled: Bool) {
-        guard configuration.relockOnSwitch != enabled else { return }
+    func changeRelock(_ mode: KiyiAppRelockMode) {
+        guard configuration.effectiveRelock != mode else { return }
         if active {
-            present(.changeRelock(enabled), title: "Kilit davranışını değiştir", detail: "Bu değişikliği onaylamak için Kıyı parolanı gir.")
-        } else { save { $0.relockOnSwitch = enabled } }
+            present(.changeRelock(mode), title: "Kilit davranışını değiştir", detail: "Bu değişikliği onaylamak için Kıyı parolanı gir.")
+        } else { save { $0.relockMode = mode } }
     }
 
     func submit(_ password: String, for requestID: UUID) {
@@ -187,11 +218,12 @@ final class KiyiAppLock: ObservableObject {
     }
 
     /// When recovering, macOS owns the system authentication dialog and its credentials.
-    func savePassword(_ password: String, confirmation: String, current: String, recovering: Bool) async -> Bool {
+    func savePassword(_ password: String, confirmation: String, current: String, recovering: Bool,
+                      pinLength: KiyiAppLockPINLength? = nil) async -> Bool {
         guard !savingPassword, !busy else { return false }
         passwordError = nil
-        guard KiyiAppLockPasswordRecord.accepts(password) else {
-            passwordError = "En az 8 karakterlik bir Kıyı parolası seç."
+        guard pinLength?.accepts(password) ?? KiyiAppLockPasswordRecord.accepts(password) else {
+            passwordError = pinLength == nil ? "En az 8 karakterlik bir Kıyı parolası seç." : "Seçtiğin uzunlukta rakamlardan oluşan bir PIN gir."
             return false
         }
         guard password == confirmation else {
@@ -218,9 +250,12 @@ final class KiyiAppLock: ObservableObject {
                 }
             }
             guard !screenLocked, !sleeping else { return false }
-            try await credentials.save(password, replacingExisting: recovering || configuration.hasPassword)
+            try await credentials.save(password, replacingExisting: recovering || configuration.hasPassword, pinLength: pinLength)
             session.recordSuccess()
-            save { $0.hasPassword = true }
+            save {
+                $0.hasPassword = true
+                $0.pinLength = pinLength
+            }
             lockAll()
             return true
         } catch {
@@ -233,27 +268,35 @@ final class KiyiAppLock: ObservableObject {
         guard active, let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
         let process = identity(of: app)
         switch notification.name {
-        case NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didHideApplicationNotification:
-            if let process { session.revoke(process) }
-            if notification.name == NSWorkspace.didTerminateApplicationNotification,
-               case .unlock(let requested) = request?.action, requested == process { cancel() }
+        case NSWorkspace.didTerminateApplicationNotification:
+            if let process {
+                pendingRelocks.removeValue(forKey: process)?.cancel()
+                session.revoke(process)
+            }
+            if case .unlock(let requested) = request?.action, requested == process { cancel() }
+        case NSWorkspace.didHideApplicationNotification:
+            if let process, app.isHidden { scheduleRelock(process) }
         case NSWorkspace.didActivateApplicationNotification:
             let foreground = NSWorkspace.shared.frontmostApplication
             guard foreground?.processIdentifier == app.processIdentifier else { return }
-            if app.processIdentifier == ProcessInfo.processInfo.processIdentifier, request != nil { return }
-            if configuration.relockOnSwitch {
-                let previous = session.granted.filter { $0 != process }
-                for old in previous {
-                    session.revoke(old)
-                    if let previousApp = running(old) { hide(previousApp) }
-                }
-            }
+            if let process { pendingRelocks.removeValue(forKey: process)?.cancel() }
+            for old in session.granted.filter({ $0 != process }) { scheduleRelock(old) }
+            if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { return }
             if let process, isLocked(process) { intercept(app, process: process) }
             else if request != nil, now >= presentationGraceUntil, !busy, !savingPassword { cancel() }
         default:
             guard let process, isLocked(process) else { return }
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier == process.pid {
+            if app.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == process.pid {
                 intercept(app, process: process)
+            } else if notification.name == NSWorkspace.didLaunchApplicationNotification {
+                // Launch Services can deliver launch before completing foreground activation.
+                Task { @MainActor [weak self] in
+                    do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                    guard let self, self.isLocked(process), let target = self.running(process) else { return }
+                    if target.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == process.pid {
+                        self.intercept(target, process: process)
+                    } else { self.hide(target) }
+                }
             } else { hide(app) }
         }
     }
@@ -296,6 +339,13 @@ final class KiyiAppLock: ObservableObject {
         guard app.activationPolicy == .regular else { return }
         guard !screenLocked, !sleeping else { hide(app); return }
         if case .unlock(let previous) = request?.action, previous == process {
+            if !isConcealing && !app.isHidden {
+                window.coverDisplays()
+                isConcealing = true
+                hide(app)
+                waitForConcealment(of: process)
+                return
+            }
             hide(app)
             if !isConcealing { window.refocus() }
             return
@@ -306,7 +356,11 @@ final class KiyiAppLock: ObservableObject {
         hide(app)
         let name = app.localizedName ?? configuration.apps.first { $0.id == process.bundleID }?.name ?? process.bundleID
         present(.unlock(process), title: name, detail: "Bu uygulamayı açmak için Kıyı parolanı gir.", icon: app.icon, appTitle: true)
-        let token = request?.id
+        waitForConcealment(of: process)
+    }
+
+    private func waitForConcealment(of process: KiyiAppLockProcess) {
+        guard let token = request?.id else { cancel(); return }
         concealmentID = token
         concealment = Task { @MainActor in
             for _ in 0..<8 {
@@ -316,13 +370,16 @@ final class KiyiAppLock: ObservableObject {
                 hide(target)
             }
             guard concealmentID == token else { return }
-            window.uncoverDisplays()
             concealmentID = nil
+            concealment = nil
             isConcealing = false
             if let target = running(process), !target.isHidden, request?.id == token {
                 privacyIssue = "macOS bu uygulamanın penceresini gizleyemedi."
                 error = privacyIssue
-            } else { privacyIssue = nil }
+            } else {
+                privacyIssue = nil
+                window.showBlur()
+            }
             if request?.id == token { window.refocus() }
         }
     }
@@ -331,7 +388,9 @@ final class KiyiAppLock: ObservableObject {
         guard !screenLocked, !sleeping else { return }
         switch action {
         case .unlock: break
-        default: stopConcealment()
+        default:
+            stopConcealment()
+            window.uncoverDisplays()
         }
         error = nil
         verificationID = nil
@@ -342,31 +401,68 @@ final class KiyiAppLock: ObservableObject {
     }
 
     private func complete(_ action: Action) {
-        cancel()
         switch action {
         case .unlock(let process):
-            guard isLocked(process), let app = running(process) else { return }
+            guard isLocked(process), let app = running(process) else { cancel(); return }
+            clearRequest()
             session.grant(process)
             privacyIssue = nil
+            window.dismiss(restoreFocus: false)
             NSApp.yieldActivation(to: app)
             _ = app.unhide()
             _ = app.activate()
+            window.reveal(app)
         case .disable:
+            cancel()
             session.revokeAll()
+            cancelRelocks()
             save { $0.enabled = false }
             privacyIssue = nil
-        case .select(let apps): applySelection(apps)
-        case .changeRelock(let enabled): save { $0.relockOnSwitch = enabled }
+        case .select(let apps):
+            cancel()
+            applySelection(apps)
+        case .changeRelock(let mode):
+            cancel()
+            save { $0.relockMode = mode }
+            cancelRelocks()
+            let foreground = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            for process in session.granted where process.pid != foreground { scheduleRelock(process) }
         }
     }
 
     private func applySelection(_ apps: [KiyiProtectedApp]) {
         session.revokeAll()
+        cancelRelocks()
         save {
             $0.apps = apps
             if apps.isEmpty { $0.enabled = false }
         }
         reconcile()
+    }
+
+    private func scheduleRelock(_ process: KiyiAppLockProcess) {
+        guard session.granted.contains(process), pendingRelocks[process] == nil,
+              let delay = configuration.effectiveRelock.delay else { return }
+        if delay == .zero { relock(process); return }
+        pendingRelocks[process] = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.pendingRelocks.removeValue(forKey: process)
+            self.relock(process)
+        }
+    }
+
+    private func relock(_ process: KiyiAppLockProcess) {
+        let app = running(process)
+        // Workspace can report the return just after the timer fires.
+        if app?.isHidden == false, NSWorkspace.shared.frontmostApplication?.processIdentifier == process.pid { return }
+        session.revoke(process)
+        if let app { hide(app) }
+    }
+
+    private func cancelRelocks() {
+        for task in pendingRelocks.values { task.cancel() }
+        pendingRelocks.removeAll()
     }
 
     private func save(_ update: (inout KiyiAppLockConfiguration) -> Void) {
@@ -382,7 +478,6 @@ final class KiyiAppLock: ObservableObject {
         concealment?.cancel()
         concealment = nil
         isConcealing = false
-        window.uncoverDisplays()
     }
 
     private func updateRetryCountdown() {

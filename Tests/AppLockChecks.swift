@@ -16,6 +16,15 @@ struct AppLockChecks {
         precondition(correct && !incorrect)
         precondition(!KiyiAppLockPasswordRecord.accepts("short"))
         precondition(!KiyiAppLockPasswordRecord.accepts(String(repeating: "ö", count: 130)))
+        for length in KiyiAppLockPINLength.allCases {
+            let pin = String("01234567".prefix(length.rawValue))
+            let record = try KiyiAppLockPasswordRecord.create(pin, pinLength: length)
+            let correct = try record.matches(pin)
+            let wrongLength = try record.matches(pin + "9")
+            precondition(correct && !wrongLength)
+            precondition(!length.accepts(String(repeating: "a", count: length.rawValue)))
+            precondition(length.digits(from: "x0123456789") == pin)
+        }
 
         var session = KiyiAppLockSession()
         let app = KiyiAppLockProcess(bundleID: "example.app", pid: 42, launchedAt: Date(timeIntervalSince1970: 1))

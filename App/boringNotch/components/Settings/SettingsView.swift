@@ -120,7 +120,11 @@ struct SettingsView: View {
     @ViewBuilder private var content: some View {
         switch page {
         case .privacy:
-            card("Uygulama Kilidi", "lock.shield") { KiyiAppLockSettings() }
+            KiyiAppLockSettings()
+                .padding(22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 18))
+                .toggleStyle(KiyiSettingsToggleStyle())
         case .design:
             card("Tasarım seç", "rectangle.3.group") { KiyiDesignPicker() }
             card("Tasarım boyutları", "arrow.up.left.and.arrow.down.right") {
