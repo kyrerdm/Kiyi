@@ -110,11 +110,17 @@ struct SettingsView: View {
         .font(.system(size: 13))
         .tint(.effectiveAccent)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onReceive(NotificationCenter.default.publisher(for: .kiyiShowPrivacySettings)) { _ in
+            query = ""
+            page = .privacy
+        }
         .task { await shares.discoverAvailableProviders() }
     }
 
     @ViewBuilder private var content: some View {
         switch page {
+        case .privacy:
+            card("Uygulama Kilidi", "lock.shield") { KiyiAppLockSettings() }
         case .design:
             card("Tasarım seç", "rectangle.3.group") { KiyiDesignPicker() }
             card("Tasarım boyutları", "arrow.up.left.and.arrow.down.right") {
@@ -390,9 +396,11 @@ struct SettingsView: View {
 
 private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
     case design = "Tasarım", appearance = "Görünüm", general = "Davranış", music = "Müzik", system = "Sistem", activities = "Canlı etkinlikler", lock = "Kilit ekranı", screenSaver = "Ekran koruyucu", gelgit = "Gelgit", shelf = "Dosya rafı", extras = "Bağlantılar", updates = "Güncellemeler", permissions = "İzinler", about = "Kıyı hakkında"
+    case privacy = "Uygulama Kilidi ve Gizlilik"
     var id: Self { self }
     var symbol: String {
         switch self {
+        case .privacy: "lock.shield"
         case .design: "rectangle.3.group"
         case .appearance: "paintbrush.pointed"
         case .general: "cursorarrow.motionlines"
@@ -411,6 +419,7 @@ private enum KiyiSettingsPage: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
+        case .privacy: "Seçtiğin uygulamaları Kıyı parolasıyla koru."
         case .design: "Kıyı’nın şeklini seç; aynı müzik, sana uygun bir düzen."
         case .appearance: "Boyutları, yüzeyi ve bildirimlerini kendi ritmine uyarla."
         case .general: "Kıyı’nın ne zaman ve nasıl görüneceğini belirle."

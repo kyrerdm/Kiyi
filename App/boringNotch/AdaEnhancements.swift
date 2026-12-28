@@ -1230,6 +1230,7 @@ struct KiyiMenuBarPanel: View {
             Divider()
             KiyiMenuAction(title: "Ayarlar…", icon: "slider.horizontal.3", shortcut: "⌘,") { dismiss(); openSettings() }
             KiyiKeyboardCleaningMenu()
+            KiyiAppLockMenu()
             Divider()
             KiyiMenuAction(title: "Kıyı’yı kapat", icon: "power") { dismiss(); quit() }
         }

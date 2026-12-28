@@ -121,6 +121,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             DistributedNotificationCenter.default().removeObserver(observer)
             screenUnlockedObserver = nil
         }
+        KiyiAppLock.shared.cancel()
         MusicManager.shared.destroy()
         cleanupDragDetectors()
         cleanupWindows()
@@ -130,6 +131,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func onScreenLocked(_ notification: Notification) {
         isScreenLocked = true
+        KiyiAppLock.shared.setScreenLocked(true)
         KiyiGelgitController.shared.setLocked(true)
         AdaAirPods.shared.dismissConnection()
         MediaKeyInterceptor.shared.stop()
@@ -144,6 +146,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func onScreenUnlocked(_ notification: Notification) {
         isScreenLocked = false
+        KiyiAppLock.shared.setScreenLocked(false)
         KiyiGelgitController.shared.setLocked(false)
         MediaKeyInterceptor.shared.start()
         AdaLockScreen.shared.setLocked(false)
@@ -493,6 +496,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         AdaAirPods.shared.start()
         AdaLockScreen.shared.start()
         KiyiGelgitController.shared.start()
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        KiyiAppLock.shared.start(screenLocked: session?["CGSSessionScreenIsLocked"] as? Bool == true)
         MediaKeyInterceptor.shared.start()
         if Defaults[.hudReplacement] && !MediaKeyInterceptor.shared.isAuthorized
             && !UserDefaults.standard.bool(forKey: "kiyiHUDPermissionRequestedV1") {

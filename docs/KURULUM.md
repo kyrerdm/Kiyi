@@ -121,3 +121,11 @@ Güç düğmesi, Touch ID, güvenli giriş alanları ve macOS'in koruduğu siste
 Adanın sol üstündeki ev ve dosya rafı simgelerinin yanında **takvim** simgesi vardır. Tıklayınca ay görünümü ve seçili günün etkinlikleri için ada genişler. Bugün, önceki/sonraki ay ve takvim filtresi kullanılabilir. Apple Takvim hesapları EventKit üzerinden okunur; **Takvim erişimi ver** ile macOS'in tam takvim erişimi istenir. Kullanıcı bu izni kendisi verir.
 
 **Etkinlik ekle** ve etkinlik satırları, klavyeyle rahat düzenleme için ayrı bir ayrıntı penceresi açar. Başlık, takvim, başlangıç/bitiş, tüm gün, konum ve notlar düzenlenir. Kaydet, değişikliği Apple Takvim'e de işler. Silme önce onay ister. Tekrarlayan etkinliklerde değişiklik/silme yalnız seçili tekrar içindir. Salt okunur/abonelik takvimleri görüntülenir; değiştirilemez. Yeni takvim hesabı ekleme ve tekrar kuralını yönetme Apple Takvim uygulamasından yapılır.
+
+## Uygulama Kilidi ve Gizlilik
+
+Ayarlar → **Uygulama Kilidi ve Gizlilik** bölümünde Kıyı için ayrı bir parola oluştur. **Uygulama ekle** ile koruyacağın uygulamaları seç, sonra **Korumayı etkinleştir** seçeneğini aç. Menü çubuğundaki Kıyı simgesi → **Uygulama Kilidi** bölümünden korumayı yönetebilir ve tüm seçili uygulamaları yeniden kilitleyebilirsin.
+
+Kilitli bir uygulama öne geldiğinde Kıyı onu gizlemeyi dener ve parolayı adanın altında açılan kartta ister. Uygulamayı gizlemek veya kapatmak, Mac’i uyutmak ya da ekranı kilitlemek tekrar parola gerektirir. Başka uygulamaya geçince yeniden kilitleme ayarı isteğe bağlıdır. Açık korumayı kapatmak ve kilit listesini değiştirmek de parola ister. **Parolayı yenile**, macOS’in kendi kimlik doğrulamasını kullanır.
+
+Kıyı, parolanın tuzlu doğrulama kaydını yerel Anahtar Zinciri’nde tutar. Parola girişi Kıyı’nın kendi alanıyla sınırlıdır. Finder ve Sistem Ayarları gibi yönetim uygulamaları kilit listesine alınmaz. macOS bazı tam ekran veya özel pencereleri gizlemeyi reddedebilir. Bu özellik, Kıyı çalışırken uygulama pencereleri için bir gizlilik katmanıdır. Verilerin şifrelenmesi, bildirim önizlemeleri ve macOS oturum güvenliği ayrı ayarlardır. [Fortify’nin yaklaşımı](https://github.com/aadityesh/fortify/blob/main/docs/ARCHITECTURE.md) referans alındı.

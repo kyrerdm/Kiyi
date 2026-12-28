@@ -10,6 +10,10 @@ import SwiftUI
 import Defaults
 import Sparkle
 
+extension Notification.Name {
+    static let kiyiShowPrivacySettings = Notification.Name("kiyi.showPrivacySettings")
+}
+
 class SettingsWindowController: NSWindowController {
     static let shared = SettingsWindowController()
     private var updaterController: SPUStandardUpdaterController?
@@ -102,6 +106,13 @@ class SettingsWindowController: NSWindowController {
         // Force window to front after activation
         DispatchQueue.main.async { [weak self] in
             self?.window?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func showPrivacySettings() {
+        showWindow()
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .kiyiShowPrivacySettings, object: nil)
         }
     }
     

@@ -54,6 +54,16 @@ class BoringViewCoordinator: ObservableObject {
     private var openPanels: Set<UUID> = []
     var hasOpenPanels: Bool { !openPanels.isEmpty }
     var isPresentationReady: Bool { ProcessInfo.processInfo.systemUptime >= presentation.readyAt }
+    @Published private(set) var privacyPromptVisible = false
+
+    func setPrivacyPromptVisible(_ visible: Bool) {
+        guard privacyPromptVisible != visible else { return }
+        privacyPromptVisible = visible
+        if visible {
+            clearTransientViews()
+            presentation.clear()
+        }
+    }
 
     func setPanelOpen(_ open: Bool, id: UUID) {
         if open {
@@ -69,7 +79,8 @@ class BoringViewCoordinator: ObservableObject {
     }
 
     func beginTransient(_ kind: KiyiTransientKind, duration: TimeInterval) -> Bool {
-        guard presentation.request(kind, now: ProcessInfo.processInfo.systemUptime,
+        guard !privacyPromptVisible,
+              presentation.request(kind, now: ProcessInfo.processInfo.systemUptime,
                                    duration: duration, panelOpen: !openPanels.isEmpty,
                                    showHUDInOpenPanel: Defaults[.showOpenNotchHUD]) else { return false }
         // Cross-source timers cannot leave a second surface behind.

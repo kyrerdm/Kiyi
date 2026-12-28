@@ -115,6 +115,7 @@ struct ContentView: View {
         let panelOpen = vm.notchState == .open
         let showingNotice = coordinator.sneakPeek.show
         let layout: IslandLayout = panelOpen ? .open(showingHUD: showingNotice) : .closed(showingNotice: showingNotice)
+        let hidden = vm.hideOnClosed || coordinator.privacyPromptVisible
         
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
@@ -133,7 +134,8 @@ struct ContentView: View {
                     .background { AdaNotchSurface(open: vm.notchState == .open || (coordinator.sneakPeek.show && coordinator.sneakPeek.type == .music && Defaults[.sneakPeekStyles] == .standard)) }
                     .clipShape(currentNotchShape)
                     .background(KiyiInteractionRegion(onHoverChange: handleHover) { rect in
-                        currentNotchShape.path(in: rect).cgPath
+                        if hidden { return CGMutablePath() }
+                        return currentNotchShape.path(in: rect).cgPath
                     })
                     .overlay(alignment: .top) {
                         Rectangle()
@@ -193,13 +195,14 @@ struct ContentView: View {
         .frame(maxWidth: vm.hostingSize.width, maxHeight: vm.hostingSize.height, alignment: .top)
         .compositingGroup()
         .background(dragDetector)
-        .opacity(vm.hideOnClosed ? 0 : 1)
-        .allowsHitTesting(!vm.hideOnClosed)
-        .onChange(of: vm.hideOnClosed) { _, hidden in
+        .opacity(hidden ? 0 : 1)
+        .allowsHitTesting(!hidden)
+        .onChange(of: hidden) { _, hidden in
             if hidden {
                 hoverTask?.cancel()
                 anyDropDebounceTask?.cancel()
                 isHovering = false
+                if coordinator.privacyPromptVisible { vm.close() }
             }
         }
         .environment(\.locale, Locale(identifier: languageCode))
@@ -546,7 +549,7 @@ struct ContentView: View {
     }
 
     private var canOpenOnHover: Bool {
-        coordinator.isPresentationReady && vm.notchState == .closed && !vm.hideOnClosed
+        coordinator.isPresentationReady && vm.notchState == .closed && !vm.hideOnClosed && !coordinator.privacyPromptVisible
             && !compactSystemHUD && NSEvent.pressedMouseButtons == 0 && Defaults[.openNotchOnHover]
     }
 
