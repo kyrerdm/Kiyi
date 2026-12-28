@@ -76,7 +76,7 @@ Bu algılama ek bir Ekran Kaydı veya Erişilebilirlik izni istemez. Çerçevesi
 
 ## Ada çevresindeki tıklamalar
 
-Ada kapalıyken yalnız görünen ada etkileşim alır; büyük şeffaf pencere alanı, gölge ve yuvarlatılmış köşelerin dışı alttaki uygulamaya bırakılır. Açık panel ve bildirimlerde alan görünen boyutu takip eder. Başka bir uygulamanın penceresini taşırken adanın üzerinden geçmek paneli açmaz. Aşağı kaydırarak açılma kaldırılmıştır; ayara göre fareyle üzerine gelme veya doğrudan adaya tıklama kullanılabilir. Açık paneli yukarı kaydırarak kapatma ve müzik zaman çizgisinde yatay kaydırma korunur.
+Ada kapalıyken yalnız görünen ada etkileşim alır. Gölge ve yuvarlatılmış köşelerin dışı alttaki uygulamaya bırakılır. Açık panel ve bildirimlerde etkileşim alanı görünen boyutu takip eder. Ayara göre fareyle adanın üzerine gelerek veya adaya tıklayarak açabilirsin. Yukarı kaydırarak kapatmak için hareketi panelin üst başlığında başlat. Şarkıyı ileri veya geri almak için yatay kaydırmayı müzik zaman çizgisinde başlat.
 
 ## Spotify ve Now Playing
 

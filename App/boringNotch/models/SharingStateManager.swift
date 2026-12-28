@@ -99,7 +99,7 @@ final class SharingLifecycleDelegate: NSObject, NSSharingServiceDelegate, NSShar
 	func markServiceBegan() {
 		guard !serviceInProgress else { return }
 		serviceInProgress = true
-		onBegin()
+		if !pickerActive { onBegin() }
 		startTimeoutFallback()
 	}
 	
@@ -140,10 +140,7 @@ final class SharingLifecycleDelegate: NSObject, NSSharingServiceDelegate, NSShar
 	// MARK: - NSSharingServiceDelegate
 
 	func sharingService(_ sharingService: NSSharingService, willShareItems items: [Any]) {
-		if !pickerActive && !serviceInProgress {
-			onBegin()
-		}
-		serviceInProgress = true
+		markServiceBegan()
 	}
 
 	func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {

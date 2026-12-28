@@ -58,6 +58,7 @@ class BoringNotchSkyLightWindow: KiyiFullscreenPanel {
     }
     
     private func configureWindow() {
+        requireHitRegion()
         isFloatingPanel = true
         isOpaque = false
         titleVisibility = .hidden

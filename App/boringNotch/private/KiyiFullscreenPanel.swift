@@ -8,6 +8,11 @@ class KiyiFullscreenPanel: NSPanel {
     private var globalPointerMonitor: Any?
     private var pointerCaptured = false
 
+    func requireHitRegion() {
+        usesHitRegions = true
+        refreshMouseAcceptance()
+    }
+
     func addHitRegion(_ view: KiyiHitRegionView) {
         usesHitRegions = true
         hitRegions.add(view)
@@ -28,14 +33,20 @@ class KiyiFullscreenPanel: NSPanel {
         return hitRegions.allObjects.contains { $0.containsWindowPoint(point) }
     }
 
-    func refreshMouseAcceptance() {
-        let suppressed = fullscreenSuppressed && !fullscreenExempt
-        let location = NSEvent.mouseLocation
-        let point = convertPoint(fromScreen: location)
-        for region in hitRegions.allObjects {
-            region.updatePointerInside(!suppressed && (pointerCaptured || region.containsWindowPoint(point)))
+    func refreshMouseAcceptance(pointerMoved: Bool = false) {
+        let available = isVisible && (!fullscreenSuppressed || fullscreenExempt)
+        if !available || (pointerMoved && NSEvent.pressedMouseButtons == 0) {
+            pointerCaptured = false
         }
-        ignoresMouseEvents = suppressed || (!pointerCaptured && !acceptsPointer(at: location))
+        let point = convertPoint(fromScreen: NSEvent.mouseLocation)
+        var acceptsMouse = !usesHitRegions || pointerCaptured
+        for region in hitRegions.allObjects {
+            let inside = available && (pointerCaptured || region.containsWindowPoint(point))
+            region.updatePointerInside(inside, pointerMoved: pointerMoved && !pointerCaptured && NSEvent.pressedMouseButtons == 0)
+            acceptsMouse = acceptsMouse || inside
+        }
+        let ignoresMouse = !available || !acceptsMouse
+        if ignoresMouseEvents != ignoresMouse { ignoresMouseEvents = ignoresMouse }
     }
 
     private func installPointerMonitors() {
@@ -49,13 +60,13 @@ class KiyiFullscreenPanel: NSPanel {
                 self.pointerCaptured = true
             }
             if event.type == .leftMouseUp { self.pointerCaptured = false }
-            self.refreshMouseAcceptance()
+            self.refreshMouseAcceptance(pointerMoved: event.type == .mouseMoved)
             return event
         }
         globalPointerMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             guard let self else { return }
             if event.type == .leftMouseUp { self.pointerCaptured = false }
-            self.refreshMouseAcceptance()
+            self.refreshMouseAcceptance(pointerMoved: event.type == .mouseMoved)
         }
     }
 

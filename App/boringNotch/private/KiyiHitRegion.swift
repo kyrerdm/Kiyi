@@ -1,12 +1,16 @@
 import AppKit
 import SwiftUI
 
+enum KiyiPointerPresence: Equatable {
+    case outside, inside, entered
+}
+
 /// A layout probe only; never a separate mouse or drag destination.
 struct KiyiInteractionRegion: NSViewRepresentable {
     let path: (CGRect) -> CGPath
-    let onHoverChange: (Bool) -> Void
+    let onHoverChange: (KiyiPointerPresence) -> Void
 
-    init(onHoverChange: @escaping (Bool) -> Void, path: @escaping (CGRect) -> CGPath) {
+    init(onHoverChange: @escaping (KiyiPointerPresence) -> Void, path: @escaping (CGRect) -> CGPath) {
         self.path = path
         self.onHoverChange = onHoverChange
     }
@@ -27,16 +31,23 @@ struct KiyiInteractionRegion: NSViewRepresentable {
 
 class KiyiHitRegionView: NSView {
     var pathProvider: (CGRect) -> CGPath = { CGPath(rect: $0, transform: nil) }
-    var onHoverChange: (Bool) -> Void = { _ in }
+    var onHoverChange: (KiyiPointerPresence) -> Void = { _ in }
     private var pointerInside = false
+    private var enteredByMoving = false
+    private var hoverRevision: UInt64 = 0
 
-    func updatePointerInside(_ inside: Bool) {
-        guard pointerInside != inside else { return }
+    func updatePointerInside(_ inside: Bool, pointerMoved: Bool) {
+        let entered = inside && pointerMoved && !enteredByMoving
+        guard pointerInside != inside || entered else { return }
         pointerInside = inside
+        enteredByMoving = inside && (enteredByMoving || entered)
+        hoverRevision &+= 1
+        let revision = hoverRevision
+        let presence: KiyiPointerPresence = entered ? .entered : (inside ? .inside : .outside)
         // AppKit layout may be inside a SwiftUI update. Defer state mutations.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.pointerInside == inside else { return }
-            self.onHoverChange(inside)
+            guard let self, self.hoverRevision == revision, self.registeredPanel != nil else { return }
+            self.onHoverChange(presence)
         }
     }
 
@@ -47,6 +58,9 @@ class KiyiHitRegionView: NSView {
     override func viewDidMoveToWindow() {
         registeredPanel?.removeHitRegion(self)
         super.viewDidMoveToWindow()
+        pointerInside = false
+        enteredByMoving = false
+        hoverRevision &+= 1
         registeredPanel = window as? KiyiFullscreenPanel
         registeredPanel?.addHitRegion(self)
     }

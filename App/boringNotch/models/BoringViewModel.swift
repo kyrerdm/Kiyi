@@ -29,8 +29,8 @@ class BoringViewModel: NSObject, ObservableObject {
     @Published var hideOnClosed: Bool = false
 
     private let presentationID = UUID()
+    private var shortcutCloseTask: Task<Void, Never>?
     @Published var edgeAutoOpenActive: Bool = false
-    @Published var isHoveringCalendar: Bool = false
     @Published var isBatteryPopoverActive: Bool = false
 
     @Published var screenUUID: String?
@@ -47,6 +47,7 @@ class BoringViewModel: NSObject, ObservableObject {
     }
 
     func destroy() {
+        cancelShortcutClose()
         coordinator.setPanelOpen(false, id: presentationID)
         cancellables.forEach { $0.cancel() }
         cancellables.removeAll()
@@ -102,6 +103,7 @@ class BoringViewModel: NSObject, ObservableObject {
                 if shouldHide {
                     // Fullscreen suppression must also close an already expanded panel.
                     self.notchState = .closed
+                    self.cancelShortcutClose()
                     self.coordinator.setPanelOpen(false, id: self.presentationID)
                     self.isBatteryPopoverActive = false
                     self.edgeAutoOpenActive = false
@@ -197,16 +199,17 @@ class BoringViewModel: NSObject, ObservableObject {
 
     var hostingSize:CGSize {kiyiHostWindowSize(screenUUID:screenUUID)}
     func refreshLayout() {
-        closedNotchSize=getClosedNotchSize(screenUUID:screenUUID)
-        notchSize=notchState == .open ? kiyiOpenNotchSize(screenUUID:screenUUID) : closedNotchSize
+        let compactSize = getClosedNotchSize(screenUUID: screenUUID)
+        let size = notchState == .open ? kiyiOpenNotchSize(screenUUID: screenUUID) : compactSize
+        if closedNotchSize != compactSize { closedNotchSize = compactSize }
+        if notchSize != size { notchSize = size }
     }
 
     func open() {
-        guard !hideOnClosed else { return }
+        guard notchState == .closed, !hideOnClosed else { return }
         // A track notification is a shortcut into the player, even if Shelf was last used.
         if coordinator.sneakPeek.show && coordinator.sneakPeek.type == .music {
             coordinator.currentView = .home
-            coordinator.sneakPeek.show = false
         }
         coordinator.setPanelOpen(true, id: presentationID)
         self.notchSize = kiyiOpenNotchSize(screenUUID:screenUUID)
@@ -216,6 +219,25 @@ class BoringViewModel: NSObject, ObservableObject {
         MusicManager.shared.forceUpdate()
     }
 
+    func toggleFromShortcut() {
+        if notchState == .open {
+            close()
+            return
+        }
+        open()
+        guard notchState == .open else { return }
+        shortcutCloseTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.close()
+        }
+    }
+
+    func cancelShortcutClose() {
+        shortcutCloseTask?.cancel()
+        shortcutCloseTask = nil
+    }
+
     func close() {
         // A geometry refresh of an already closed display is not a user close.
         guard notchState == .open else {refreshLayout();return}
@@ -223,12 +245,12 @@ class BoringViewModel: NSObject, ObservableObject {
         if SharingStateManager.shared.preventNotchClose {
             return
         }
+        cancelShortcutClose()
         self.notchSize = getClosedNotchSize(screenUUID: self.screenUUID)
         self.closedNotchSize = self.notchSize
         self.notchState = .closed
         coordinator.setPanelOpen(false, id: presentationID)
         self.isBatteryPopoverActive = false
-        if coordinator.sneakPeek.type == .music { coordinator.sneakPeek.show = false }
         self.edgeAutoOpenActive = false
 
         guard !coordinator.hasOpenPanels else {return}

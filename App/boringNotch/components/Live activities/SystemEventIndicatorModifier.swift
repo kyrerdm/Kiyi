@@ -11,14 +11,7 @@ import Defaults
 struct SystemEventIndicatorModifier: View {
     @EnvironmentObject var vm: BoringViewModel
     @Binding var eventType: SneakContentType
-    @Binding var value: CGFloat {
-        didSet {
-            DispatchQueue.main.async {
-                self.sendEventBack(value)
-                self.vm.objectWillChange.send()
-            }
-        }
-    }
+    @Binding var value: CGFloat
     @Binding var icon: String
     let showSlider: Bool = false
     var sendEventBack: (CGFloat) -> Void
@@ -59,7 +52,7 @@ struct SystemEventIndicatorModifier: View {
                     EmptyView()
             }
             if (eventType != .mic) {
-                DraggableProgressBar(value: $value)
+                DraggableProgressBar(value: $value, onChange: sendEventBack)
                 if Defaults[.showClosedNotchHUDPercentage] {
                     Text("\(Int(value * 100))%")
                         .font(.system(size: 12, weight: .medium))
@@ -96,7 +89,6 @@ struct SystemEventIndicatorModifier: View {
 }
 
 struct DraggableProgressBar: View {
-    @EnvironmentObject var vm: BoringViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Default(.enableGradient) private var gradient
     @Default(.systemEventIndicatorUseAccent) private var useAccent
@@ -105,8 +97,7 @@ struct DraggableProgressBar: View {
     @Binding var value: CGFloat
     var onChange: ((CGFloat) -> Void)? = nil
     
-    @State private var isDragging = false
-    @State private var dragOffset: CGFloat = 0
+    @GestureState private var isDragging = false
     
     var body: some View {
         VStack {
@@ -138,12 +129,9 @@ struct DraggableProgressBar: View {
                 }
                 .gesture(
                     DragGesture(minimumDistance: 0)
+                        .updating($isDragging) { _, dragging, _ in dragging = true }
                         .onChanged { gesture in
-                            isDragging = true
                             updateValue(gesture: gesture, in: geo)
-                        }
-                        .onEnded { _ in
-                            isDragging = false
                         }
                 )
             }
@@ -153,6 +141,7 @@ struct DraggableProgressBar: View {
     }
     
     private func updateValue(gesture: DragGesture.Value, in geometry: GeometryProxy) {
+        guard geometry.size.width > 0 else { return }
         let dragPosition = gesture.location.x
         let newValue = dragPosition / geometry.size.width
         

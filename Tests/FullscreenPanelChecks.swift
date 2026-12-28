@@ -42,6 +42,7 @@ struct FullscreenPanelChecks {
             panel.convertPoint(toScreen: region.convert(local, to: nil))
         }
         precondition(panel.acceptsPointer(at: screenPoint(CGPoint(x: 100, y: 20))))
+        checkHoverTransitions(on: region)
         precondition(!panel.acceptsPointer(at: screenPoint(CGPoint(x: -20, y: 20))))
         precondition(!panel.acceptsPointer(at: screenPoint(CGPoint(x: 100, y: 100))))
         precondition(!panel.acceptsPointer(at: screenPoint(CGPoint(x: 0, y: 0))), "Transparent corners must pass through")
@@ -118,6 +119,57 @@ struct FullscreenPanelChecks {
         game.close()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         expectCoverage([])
-        print("PASS: actual NSPanel hiding, input pass-through, blocked reorder, restoration, lock-screen exemption and real borderless WindowServer detection, compact/open hit regions and transparent corners")
+        checkTrackpadOwnership()
+        checkSharingFinishes()
+        print("PASS: actual NSPanel visibility, hit regions, hover transitions, trackpad ownership and sharing release")
+    }
+
+    @MainActor private static func checkHoverTransitions(on region: KiyiHitRegionView) {
+        var changes: [KiyiPointerPresence] = []
+        region.onHoverChange = { changes.append($0) }
+        defer { region.onHoverChange = { _ in } }
+        region.updatePointerInside(true, pointerMoved: false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        precondition(changes == [.inside], "Layout changes under the pointer must not trigger hover opening")
+        region.updatePointerInside(true, pointerMoved: true)
+        region.updatePointerInside(true, pointerMoved: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        precondition(changes == [.inside, .entered], "Actual movement must trigger hover once")
+        region.updatePointerInside(false, pointerMoved: true)
+        region.updatePointerInside(true, pointerMoved: true)
+        region.updatePointerInside(false, pointerMoved: false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        precondition(changes == [.inside, .entered, .outside], "Ignore stale hover callbacks")
+    }
+
+    private static func checkTrackpadOwnership() {
+        var header = KiyiTrackpadSequence()
+        precondition(header.delta(axis: .vertical, phase: .began, beganInside: false, horizontal: 0, vertical: -10) == nil)
+        precondition(header.delta(axis: .vertical, phase: .changed, beganInside: true, horizontal: 0, vertical: -200) == nil)
+        precondition(header.delta(axis: .vertical, phase: .began, beganInside: true, horizontal: 10, vertical: -1) == nil)
+        precondition(header.delta(axis: .vertical, phase: .changed, beganInside: true, horizontal: 0, vertical: -200) == nil)
+        precondition(header.delta(axis: .vertical, phase: .began, beganInside: true, horizontal: 1, vertical: -10) == -10)
+        precondition(header.delta(axis: .vertical, phase: .cancelled, beganInside: true, horizontal: 1, vertical: -10) == nil)
+        precondition(header.delta(axis: .vertical, phase: .changed, beganInside: true, horizontal: 0, vertical: -200) == nil)
+
+        var slider = KiyiTrackpadSequence()
+        precondition(slider.delta(axis: .horizontal, phase: .began, beganInside: true, horizontal: 1, vertical: 10) == nil)
+        precondition(slider.delta(axis: .horizontal, phase: .changed, beganInside: true, horizontal: 16, vertical: 1) == nil)
+        precondition(slider.delta(axis: .horizontal, phase: .began, beganInside: true, horizontal: 16, vertical: 1) == 16)
+        precondition(slider.delta(axis: .horizontal, phase: .changed, beganInside: false, horizontal: 10, vertical: 1) == 10)
+        precondition(slider.delta(axis: .horizontal, phase: .ended, beganInside: false, horizontal: 0, vertical: 0) == nil)
+        precondition(slider.delta(axis: .horizontal, phase: .changed, beganInside: true, horizontal: 10, vertical: 1) == nil)
+    }
+
+    @MainActor private static func checkSharingFinishes() {
+        let sharing = SharingStateManager.shared
+        let lifecycle = sharing.makeDelegate()
+        let service = NSSharingService(title: "Panel check", image: NSImage(), alternateImage: nil) {}
+        lifecycle.markPickerBegan()
+        precondition(sharing.preventNotchClose)
+        lifecycle.markServiceBegan()
+        lifecycle.sharingService(service, willShareItems: [])
+        lifecycle.sharingService(service, didShareItems: [])
+        precondition(!sharing.preventNotchClose, "The picker and its service must release a single session")
     }
 }

@@ -30,8 +30,6 @@ struct ContentView: View {
     @State private var isHovering: Bool = false
     @State private var anyDropDebounceTask: Task<Void, Never>?
 
-    @State private var gestureProgress: CGFloat = .zero
-
     @State private var haptics: Bool = false
 
     @Namespace var albumArtNamespace
@@ -47,11 +45,10 @@ struct ContentView: View {
     @Default(.kiyiNoticeAnimation) private var noticeAnimated
     @Default(.kiyiNoticeWidth) private var noticeWidth
     @Default(.inlineHUD) private var inlineHUD
+    @Default(.closeGestureEnabled) private var swipeToClose
+    @Default(.enableGestures) private var enableGestures
     @Default(.useCustomAccentColor) private var useCustomAccent
     @Default(.customAccentColorData) private var accentData
-
-    // Shared interactive spring for movement/resizing to avoid conflicting animations
-    private let animationSpring = Animation.easeOut(duration: 0.2)
 
     private var topCornerRadius: CGFloat {
        ((vm.notchState == .open) && Defaults[.cornerRadiusScaling])
@@ -98,19 +95,26 @@ struct ContentView: View {
 
     private var systemHUDOffset: CGFloat {
         if timerVisible { return 28 }
-        guard vm.notchState == .closed, inlineHUD, coordinator.sneakPeek.show,
-              coordinator.sneakPeek.type != .music,
-              coordinator.sneakPeek.type != .battery else { return 0 }
+        guard inlineHUD, compactSystemHUD else { return 0 }
         return design == "flow" ? 0 : InlineHUD.notchCenterOffset
     }
 
+    private var compactSystemHUD: Bool {
+        vm.notchState == .closed && coordinator.sneakPeek.show
+            && coordinator.sneakPeek.type != .music && coordinator.sneakPeek.type != .battery
+    }
+
+    private enum IslandLayout: Equatable {
+        case closed(showingNotice: Bool)
+        case open(showingHUD: Bool)
+    }
+
     var body: some View {
-        // Calculate scale based on gesture progress only
-        let gestureScale: CGFloat = {
-            guard gestureProgress != 0 else { return 1.0 }
-            let scaleFactor = 1.0 + gestureProgress * 0.01
-            return max(0.6, scaleFactor)
-        }()
+        let openAnimation = design == "flow" ? Animation.smooth(duration: 0.3, extraBounce: 0) : .easeOut(duration: 0.22)
+        let closeAnimation = design == "flow" ? Animation.smooth(duration: 0.22, extraBounce: 0) : .easeOut(duration: 0.18)
+        let panelOpen = vm.notchState == .open
+        let showingNotice = coordinator.sneakPeek.show
+        let layout: IslandLayout = panelOpen ? .open(showingHUD: showingNotice) : .closed(showingNotice: showingNotice)
         
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
@@ -136,6 +140,7 @@ struct ContentView: View {
                             .fill(.black)
                             .frame(height: 1)
                             .padding(.horizontal, topCornerRadius)
+                            .allowsHitTesting(false)
                     }
                     .shadow(
                         color: ((vm.notchState == .open || isHovering) && Defaults[.enableShadow])
@@ -149,59 +154,19 @@ struct ContentView: View {
                 mainLayout
                     .frame(height: vm.notchState == .open ? vm.notchSize.height : nil)
                     .offset(x: systemHUDOffset)
-                    .conditionalModifier(true) { view in
-                        let openAnimation = design == "flow" ? Animation.smooth(duration: 0.3, extraBounce: 0) : .easeOut(duration: 0.22)
-                        let closeAnimation = design == "flow" ? Animation.smooth(duration: 0.22, extraBounce: 0) : .easeOut(duration: 0.18)
-                        
-                        return view
-                            .animation(reduceMotion ? nil : (vm.notchState == .open ? openAnimation : closeAnimation), value: vm.notchState)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: coordinator.sneakPeek.show)
-                            .animation(.smooth, value: gestureProgress)
-                    }
-                    .contentShape(Rectangle())
+                    .animation(reduceMotion ? nil : (panelOpen ? openAnimation : closeAnimation), value: layout)
+                    .contentShape(currentNotchShape)
                     .onTapGesture {
                         doOpen()
                     }
-                    .conditionalModifier(Defaults[.closeGestureEnabled] && Defaults[.enableGestures]) { view in
-                        view
-                            .panGesture(direction: .up) { translation, phase in
-                                handleUpGesture(translation: translation, phase: phase)
-                            }
-                    }
                     .onReceive(NotificationCenter.default.publisher(for: .sharingDidFinish)) { _ in
-                        if vm.notchState == .open && !isHovering && !vm.isBatteryPopoverActive {
-                            hoverTask?.cancel()
-                            hoverTask = Task {
-                                // No extra close delay in the personal fork.
-                                guard !Task.isCancelled else { return }
-                                await MainActor.run {
-                                    if self.vm.notchState == .open && !self.isHovering && !self.vm.isBatteryPopoverActive && !SharingStateManager.shared.preventNotchClose {
-                                        self.vm.close()
-                                    }
-                                }
-                            }
-                        }
+                        closeWhenOutside()
                     }
                     .onChange(of: vm.notchState) { _, newState in
-                        if newState == .closed && isHovering {
-                            withAnimation {
-                                isHovering = false
-                            }
-                        }
+                        if newState == .closed { anyDropDebounceTask?.cancel() }
                     }
                     .onChange(of: vm.isBatteryPopoverActive) {
-                        if !vm.isBatteryPopoverActive && !isHovering && vm.notchState == .open && !SharingStateManager.shared.preventNotchClose {
-                            hoverTask?.cancel()
-                            hoverTask = Task {
-                                // No extra close delay in the personal fork.
-                                guard !Task.isCancelled else { return }
-                                await MainActor.run {
-                                    if !self.vm.isBatteryPopoverActive && !self.isHovering && self.vm.notchState == .open && !SharingStateManager.shared.preventNotchClose {
-                                        self.vm.close()
-                                    }
-                                }
-                            }
-                        }
+                        if !vm.isBatteryPopoverActive { closeWhenOutside() }
                     }
                     .sensoryFeedback(.alignment, trigger: haptics)
                     .contextMenu {
@@ -227,12 +192,6 @@ struct ContentView: View {
         .padding(.bottom, 8)
         .frame(maxWidth: vm.hostingSize.width, maxHeight: vm.hostingSize.height, alignment: .top)
         .compositingGroup()
-        .scaleEffect(
-            x: gestureScale,
-            y: gestureScale,
-            anchor: .top
-        )
-        .animation(.smooth, value: gestureProgress)
         .background(dragDetector)
         .opacity(vm.hideOnClosed ? 0 : 1)
         .allowsHitTesting(!vm.hideOnClosed)
@@ -268,15 +227,17 @@ struct ContentView: View {
                 }
 
                 vm.dropEvent = false
-                if !SharingStateManager.shared.preventNotchClose {
-                    vm.close()
-                }
+                closeWhenOutside()
             }
         }
     }
 
     @ViewBuilder
     func NotchLayout() -> some View {
+        let trackNotice = coordinator.sneakPeek.show && coordinator.sneakPeek.type == .music
+            && vm.notchState == .closed && !vm.hideOnClosed && Defaults[.sneakPeekStyles] == .standard
+        let fixedHeader = trackNotice || (coordinator.sneakPeek.show && coordinator.sneakPeek.type != .music
+            && vm.notchState == .closed)
         VStack(alignment: .center) {
             VStack(alignment: .center) {
                 if coordinator.helloAnimationRunning {
@@ -290,10 +251,9 @@ struct ContentView: View {
                     .padding(.top, 40)
                     Spacer()
                 } else {
-                    if coordinator.sneakPeek.show && inlineHUD && coordinator.sneakPeek.type != .music
-                        && coordinator.sneakPeek.type != .battery && vm.notchState == .closed {
+                    if inlineHUD && compactSystemHUD {
                         InlineHUD(type: $coordinator.sneakPeek.type, value: $coordinator.sneakPeek.value,
-                                  icon: $coordinator.sneakPeek.icon, hoverAnimation: $isHovering)
+                                  icon: $coordinator.sneakPeek.icon)
                             .transition(.opacity)
                     } else if coordinator.sneakPeek.show, coordinator.sneakPeek.type == .music,
                               Defaults[.sneakPeekStyles] == .standard, vm.notchState == .closed {
@@ -344,7 +304,12 @@ struct ContentView: View {
                        } else if vm.notchState == .open {
                            BoringHeader()
                                .frame(height: max(24, vm.effectiveClosedNotchHeight))
-                               .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
+                               .background {
+                                   KiyiPanelCloseGesture(enabled: swipeToClose && enableGestures && !vm.hideOnClosed,
+                                                         threshold: Defaults[.gestureSensitivity]) {
+                                       vm.close()
+                                   }
+                               }
                        } else {
                            Rectangle().fill(.clear).frame(width: vm.closedNotchSize.width - 20, height: vm.effectiveClosedNotchHeight)
                        }
@@ -372,7 +337,7 @@ struct ContentView: View {
                           }
                           // Old sneak peek music
                           else if coordinator.sneakPeek.type == .music {
-                              if vm.notchState == .closed && !vm.hideOnClosed && Defaults[.sneakPeekStyles] == .standard {
+                              if trackNotice {
                                   Group {
                                       if noticeStyle == "minimal" {
                                           KiyiMinimalNotice(title: musicManager.songTitle, artist: musicManager.artistName,
@@ -390,10 +355,7 @@ struct ContentView: View {
                       }
                   }
               }
-              .conditionalModifier((coordinator.sneakPeek.show && (coordinator.sneakPeek.type == .music) && vm.notchState == .closed && !vm.hideOnClosed && Defaults[.sneakPeekStyles] == .standard) || (coordinator.sneakPeek.show && (coordinator.sneakPeek.type != .music) && (vm.notchState == .closed))) { view in
-                  view
-                      .fixedSize()
-              }
+              .fixedSize(horizontal: fixedHeader, vertical: fixedHeader)
               .zIndex(2)
             if vm.notchState == .open {
                 let tab = coordinator.currentView
@@ -417,7 +379,6 @@ struct ContentView: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.23), value: tab)
                 .zIndex(1)
                 .allowsHitTesting(vm.notchState == .open)
-                .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
             }
         }
         .onDrop(of: [.fileURL, .url, .utf8PlainText, .plainText], delegate: GeneralDropTargetDelegate(isTargeted: $vm.generalDropTargeting))
@@ -527,11 +488,7 @@ struct ContentView: View {
                 }
             }
             .frame(
-                width: max(
-                    0,
-                    vm.effectiveClosedNotchHeight - 12
-                        + gestureProgress / 2
-                ),
+                width: max(0, vm.effectiveClosedNotchHeight - 12),
                 height: max(
                     0,
                     vm.effectiveClosedNotchHeight - 12
@@ -562,88 +519,46 @@ struct ContentView: View {
     }
 
     private func doOpen() {
-        withAnimation(animationSpring) {
-            vm.open()
-        }
+        guard vm.notchState == .closed else { return }
+        hoverTask?.cancel()
+        vm.open()
     }
 
     // MARK: - Hover Management
 
-    private func handleHover(_ hovering: Bool) {
-        // Onboarding is optional guidance; it must not disable the main panel.
+    private func handleHover(_ presence: KiyiPointerPresence) {
         hoverTask?.cancel()
-        
-        if hovering {
-            guard coordinator.isPresentationReady else { return }
-            // Moving another app's window across the notch must not open it.
-            guard NSEvent.pressedMouseButtons == 0 else { return }
-            withAnimation(animationSpring) {
-                isHovering = true
-            }
-            
-            if vm.notchState == .closed && Defaults[.enableHaptics] {
-                haptics.toggle()
-            }
-            
-            guard vm.notchState == .closed,
-                  Defaults[.openNotchOnHover] else { return }
-            
-            hoverTask = Task {
-                try? await Task.sleep(for: .seconds(Defaults[.minimumHoverDuration]))
-                guard !Task.isCancelled else { return }
-                
-                await MainActor.run {
-                    guard self.vm.notchState == .closed,
-                          self.isHovering else { return }
-                    
-                    self.doOpen()
-                }
-            }
-        } else {
-            hoverTask = Task {
-                // No extra close delay in the personal fork.
-                guard !Task.isCancelled else { return }
-                
-                await MainActor.run {
-                    withAnimation(animationSpring) {
-                        self.isHovering = false
-                    }
-                    
-                    if self.vm.notchState == .open && !self.vm.isBatteryPopoverActive && !SharingStateManager.shared.preventNotchClose {
-                        self.vm.close()
-                    }
-                }
-            }
+        isHovering = presence != .outside && !vm.hideOnClosed
+        if !isHovering {
+            closeWhenOutside()
+            return
+        }
+
+        if presence == .entered { vm.cancelShortcutClose() }
+        guard presence == .entered, canOpenOnHover else { return }
+        if Defaults[.enableHaptics] { haptics.toggle() }
+        let delay = Defaults[.minimumHoverDuration]
+        hoverTask = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled, isHovering, canOpenOnHover else { return }
+            doOpen()
         }
     }
 
-    // MARK: - Gesture Handling
+    private var canOpenOnHover: Bool {
+        coordinator.isPresentationReady && vm.notchState == .closed && !vm.hideOnClosed
+            && !compactSystemHUD && NSEvent.pressedMouseButtons == 0 && Defaults[.openNotchOnHover]
+    }
 
-    private func handleUpGesture(translation: CGFloat, phase: NSEvent.Phase) {
-        guard vm.notchState == .open && !vm.isHoveringCalendar else { return }
-
-        withAnimation(animationSpring) {
-            gestureProgress = (translation / Defaults[.gestureSensitivity]) * -20
-        }
-
-        if phase == .ended {
-            withAnimation(animationSpring) {
-                gestureProgress = .zero
-            }
-        }
-
-        if translation > Defaults[.gestureSensitivity] {
-            withAnimation(animationSpring) {
-                isHovering = false
-            }
-            if !SharingStateManager.shared.preventNotchClose { 
-                gestureProgress = .zero
-                vm.close()
-            }
-
-            if Defaults[.enableHaptics] {
-                haptics.toggle()
-            }
+    private func closeWhenOutside() {
+        guard !isHovering, vm.notchState == .open else { return }
+        hoverTask?.cancel()
+        hoverTask = Task { @MainActor in
+            // Ignore brief losses of the hit region while SwiftUI lays out the panel.
+            do { try await Task.sleep(for: .milliseconds(85)) } catch { return }
+            guard !Task.isCancelled, !isHovering, !vm.anyDropZoneTargeting,
+                  !vm.isBatteryPopoverActive else { return }
+            vm.close()
         }
     }
 }

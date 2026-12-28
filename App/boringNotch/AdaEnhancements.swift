@@ -1004,6 +1004,7 @@ struct AdaAppearanceSettings: View {
     }
 
     func dismissConnection() {
+        guard connection != nil else { return }
         dismissTask?.cancel()
         BoringViewCoordinator.shared.finishTransient(.airpods)
         withAnimation(.easeOut(duration: 0.20)) { connection = nil }
@@ -1304,9 +1305,12 @@ struct KiyiTrackpadSeek: NSViewRepresentable {
 }
 
 final class KiyiTrackpadSeekView: NSView {
-    var enabled = true
+    var enabled = true {
+        didSet { if !enabled { sequence.reset() } }
+    }
     var onSeek: ((Double) -> Void)?
     private var monitor: Any?
+    private var sequence = KiyiTrackpadSequence()
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidMoveToWindow() {
@@ -1314,21 +1318,25 @@ final class KiyiTrackpadSeekView: NSView {
         stop()
         guard window != nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, self.enabled, let window = self.window, event.window === window,
-                  event.hasPreciseScrollingDeltas,
-                  self.bounds.insetBy(dx: 0, dy: -8).contains(self.convert(event.locationInWindow, from: nil)),
-                  abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 1.2,
-                  abs(event.scrollingDeltaX) > 0.01 else { return event }
-            // Do not continue seeking on inertia after the fingers leave the trackpad.
-            guard event.momentumPhase.isEmpty else { return nil }
+            guard let self, self.enabled, let window = self.window, window.isVisible,
+                  event.window === window, event.hasPreciseScrollingDeltas,
+                  event.momentumPhase.isEmpty else { return event }
+            let inside = self.bounds.insetBy(dx: 0, dy: -8).contains(self.convert(event.locationInWindow, from: nil))
+            guard let delta = self.sequence.delta(axis: .horizontal, phase: event.phase, beganInside: inside,
+                                                  horizontal: event.scrollingDeltaX, vertical: event.scrollingDeltaY),
+                  abs(delta) > 0.01 else { return event }
             let direction = event.isDirectionInvertedFromDevice ? 1.0 : -1.0
-            let seconds = max(-4, min(4, Double(event.scrollingDeltaX) * direction * 0.12))
+            let seconds = max(-4, min(4, Double(delta) * direction * 0.12))
             self.onSeek?(seconds)
             return nil
         }
     }
-    func stop() { if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
-    deinit { stop() }
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        sequence.reset()
+    }
+    deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
 }
 
 

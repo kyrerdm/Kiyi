@@ -56,8 +56,16 @@ class BoringViewCoordinator: ObservableObject {
     var isPresentationReady: Bool { ProcessInfo.processInfo.systemUptime >= presentation.readyAt }
 
     func setPanelOpen(_ open: Bool, id: UUID) {
-        if open { openPanels.insert(id); clearTransientViews(); presentation.clear() }
-        else { openPanels.remove(id) }
+        if open {
+            let wasClosed = openPanels.isEmpty
+            openPanels.insert(id)
+            if wasClosed {
+                clearTransientViews()
+                presentation.clear()
+            }
+        } else {
+            openPanels.remove(id)
+        }
     }
 
     func beginTransient(_ kind: KiyiTransientKind, duration: TimeInterval) -> Bool {
@@ -66,16 +74,16 @@ class BoringViewCoordinator: ObservableObject {
                                    showHUDInOpenPanel: Defaults[.showOpenNotchHUD]) else { return false }
         // Cross-source timers cannot leave a second surface behind.
         if kind != .airpods { AdaAirPods.shared.dismissConnection() }
-        if kind != .music || sneakPeek.type != .music { sneakPeek.show = false }
-        expandingView.show = false
+        if sneakPeek.show, kind != sneakPeek.type.transientKind { sneakPeek.show = false }
+        if expandingView.show { expandingView.show = false }
         return true
     }
 
     func finishTransient(_ kind: KiyiTransientKind) { presentation.finish(kind) }
 
     private func clearTransientViews() {
-        sneakPeek.show = false
-        expandingView.show = false
+        if sneakPeek.show { sneakPeek.show = false }
+        if expandingView.show { expandingView.show = false }
         AdaAirPods.shared.dismissConnection()
     }
 
@@ -197,14 +205,13 @@ class BoringViewCoordinator: ObservableObject {
         icon: String = ""
     ) {
         guard type == .music || Defaults[.hudReplacement] else { return }
-        let kind: KiyiTransientKind = type == .music ? .music : .hud
-        if status {
-            guard beginTransient(kind, duration: duration) else { return }
-        } else { finishTransient(kind) }
-        self.sneakPeekDuration = duration
-        withAnimation(.easeOut(duration: 0.16)) {
-            self.sneakPeek = .init(show: status, type: type, value: value, icon: icon)
+        guard status else {
+            if sneakPeek.show, sneakPeek.type == type { hideSneakPeek() }
+            return
         }
+        guard beginTransient(type.transientKind, duration: duration) else { return }
+        self.sneakPeekDuration = duration
+        self.sneakPeek = .init(show: true, type: type, value: value, icon: icon)
 
         if type == .mic {
             currentMicStatus = value == 1
@@ -214,16 +221,18 @@ class BoringViewCoordinator: ObservableObject {
     private var sneakPeekDuration: TimeInterval = 1.5
     private var sneakPeekTask: Task<Void, Never>?
 
-    // Helper function to manage sneakPeek timer using Swift Concurrency
+    private func hideSneakPeek() {
+        finishTransient(sneakPeek.type.transientKind)
+        sneakPeek.show = false
+    }
+
     private func scheduleSneakPeekHide(after duration: TimeInterval) {
         sneakPeekTask?.cancel()
 
         sneakPeekTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(duration))
-            guard let self = self, !Task.isCancelled else { return }
-            await MainActor.run {
-                withAnimation(.easeOut(duration: 0.16)) { self.sneakPeek.show = false }
-            }
+            do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.hideSneakPeek()
         }
     }
 
@@ -274,4 +283,8 @@ class BoringViewCoordinator: ObservableObject {
     func showEmpty() {
         currentView = .home
     }
+}
+
+private extension SneakContentType {
+    var transientKind: KiyiTransientKind { self == .music ? .music : .hud }
 }

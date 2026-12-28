@@ -17,7 +17,6 @@ struct InlineHUD: View {
     @Binding var type: SneakContentType
     @Binding var value: CGFloat
     @Binding var icon: String
-    @Binding var hoverAnimation: Bool
     @Default(.kiyiDesign) private var design
     @ObservedObject private var music = MusicManager.shared
     @Default(.showClosedNotchHUDPercentage) private var showPercentage
@@ -62,6 +61,7 @@ struct InlineHUD: View {
                     Text(type == .mic ? KiyiL(value == 0 ? "Kapalı" : "Açık") : "\(Int((value * 100).rounded()))%")
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.6)).contentTransition(.numericText())
+                        .frame(width: type == .mic ? nil : 28, alignment: .trailing)
                 }
             }.frame(height: 22)
         }
@@ -133,7 +133,7 @@ struct InlineHUD: View {
 }
 
 #Preview {
-    InlineHUD(type: .constant(.brightness), value: .constant(0.4), icon: .constant(""), hoverAnimation: .constant(false))
+    InlineHUD(type: .constant(.brightness), value: .constant(0.4), icon: .constant(""))
         .padding(.horizontal, 8)
         .background(Color.black)
         .padding()
