@@ -497,6 +497,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         AdaLockScreen.shared.start()
         KiyiGelgitController.shared.start()
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        KiyiAppLock.shared.setIslandProvider { [weak self] in
+            guard let self else { return nil }
+            if let window = self.window as? BoringNotchSkyLightWindow { return window }
+            let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+            if let uuid = screen?.displayUUID, let window = self.windows[uuid] as? BoringNotchSkyLightWindow {
+                return window
+            }
+            return self.windows.values.compactMap { $0 as? BoringNotchSkyLightWindow }.first
+        }
         KiyiAppLock.shared.start(screenLocked: session?["CGSSessionScreenIsLocked"] as? Bool == true)
         MediaKeyInterceptor.shared.start()
         if Defaults[.hudReplacement] && !MediaKeyInterceptor.shared.isAuthorized

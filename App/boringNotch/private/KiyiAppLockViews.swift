@@ -3,11 +3,6 @@ import Defaults
 import SwiftUI
 import UniformTypeIdentifiers
 
-private final class KiyiPasswordPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-}
-
 private final class KiyiPrivacyBackdrop: NSVisualEffectView {
     private let veil = NSView()
 
@@ -35,59 +30,75 @@ private final class KiyiPrivacyBackdrop: NSVisualEffectView {
 }
 
 @MainActor
-final class KiyiAppLockWindow: NSObject, NSWindowDelegate {
-    private var panel: KiyiPasswordPanel?
-    private var shields: [NSPanel] = []
+final class KiyiAppLockWindow {
+    var islandProvider: (() -> KiyiFullscreenPanel?)?
+    private weak var island: KiyiFullscreenPanel?
+    private var previousContent: NSView?
     private weak var previousKeyWindow: NSWindow?
-    private weak var model: KiyiAppLock?
+    private var originalSharing: NSWindow.SharingType = .readOnly
+    private var originalAlpha: CGFloat = 1
+    private var islandCloseObserver: Any?
+    private var masks: [NSPanel] = []
     private var fadeTask: Task<Void, Never>?
 
-    func coverDisplays() {
-        fadeTask?.cancel()
-        fadeTask = nil
-        if shields.map(\.frame) != NSScreen.screens.map(\.frame) {
-            uncoverDisplays()
-            shields = NSScreen.screens.map { screen in
-                let shield = NSPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
-                                     backing: .buffered, defer: false, screen: screen)
-                shield.setFrame(screen.frame, display: false)
-                shield.backgroundColor = .clear
-                shield.isOpaque = false
-                shield.contentView = KiyiPrivacyBackdrop(frame: NSRect(origin: .zero, size: screen.frame.size))
-                shield.identifier = NSUserInterfaceItemIdentifier("KiyiPrivacyBackdrop")
-                shield.hasShadow = false
-                shield.hidesOnDeactivate = false
-                shield.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-                shield.level = .mainMenu + 4
-                shield.isReleasedWhenClosed = false
-                shield.isExcludedFromWindowsMenu = true
-                return shield
-            }
+    var hasMasks: Bool { !masks.isEmpty }
+
+    @discardableResult
+    func coverWindows(of pid: pid_t, includingHidden: Bool = false) -> Bool {
+        removeMasks()
+        let options: CGWindowListOption = includingHidden ? [.excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let mainTop = NSScreen.screens.first?.frame.maxY,
+              let entries = CGWindowListCopyWindowInfo(options, kCGNullWindowID)
+                as? [[String: Any]] else { return false }
+
+        // Window metadata gives geometry without reading the app's contents.
+        let displayFrames = NSScreen.screens.map(\.frame)
+        let frames = entries.flatMap { entry -> [CGRect] in
+            guard (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                  (entry[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds), rect.width >= 30, rect.height >= 30 else { return [] }
+            let frame = CGRect(x: rect.minX, y: mainTop - rect.maxY, width: rect.width, height: rect.height)
+            return displayFrames.map { $0.intersection(frame) }.filter { !$0.isNull && !$0.isEmpty }
         }
-        for shield in shields {
-            (shield.contentView as? KiyiPrivacyBackdrop)?.conceal()
-            shield.alphaValue = 1
-            shield.ignoresMouseEvents = false
-            shield.orderFrontRegardless()
+
+        for frame in frames where !masks.contains(where: { $0.frame == frame }) {
+            let mask = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                               backing: .buffered, defer: false)
+            mask.backgroundColor = .clear
+            mask.isOpaque = false
+            mask.hasShadow = false
+            mask.hidesOnDeactivate = false
+            mask.isReleasedWhenClosed = false
+            mask.isExcludedFromWindowsMenu = true
+            mask.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            mask.level = .mainMenu + 2
+            mask.identifier = NSUserInterfaceItemIdentifier("KiyiPrivacyBackdrop")
+            mask.contentView = KiyiPrivacyBackdrop(frame: CGRect(origin: .zero, size: frame.size))
+            masks.append(mask)
+            mask.orderFrontRegardless()
         }
+        return hasMasks
     }
 
     func showBlur() {
-        for shield in shields { (shield.contentView as? KiyiPrivacyBackdrop)?.showBlur() }
+        for mask in masks { (mask.contentView as? KiyiPrivacyBackdrop)?.showBlur() }
     }
 
-    func uncoverDisplays() {
+    func removeMasks() {
         fadeTask?.cancel()
         fadeTask = nil
-        for shield in shields { shield.orderOut(nil) }
+        for mask in masks { mask.orderOut(nil) }
+        masks.removeAll()
     }
 
     func reveal(_ app: NSRunningApplication) {
+        guard !masks.isEmpty else { return }
         fadeTask?.cancel()
-        for shield in shields { shield.ignoresMouseEvents = true }
+        for mask in masks { mask.ignoresMouseEvents = true }
         fadeTask = Task { @MainActor [weak self] in
-            // Give WindowServer time to show the authenticated app beneath the blur.
-            for _ in 0..<5 where app.isHidden && !app.isTerminated {
+            for _ in 0..<5 {
+                if !app.isHidden || app.isTerminated { break }
                 do { try await Task.sleep(for: .milliseconds(24)) } catch { return }
             }
             guard let self, !Task.isCancelled else { return }
@@ -100,68 +111,67 @@ final class KiyiAppLockWindow: NSObject, NSWindowDelegate {
                     let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
                     let progress = min(1, seconds / 0.25)
                     let opacity = 1 - progress * progress * (3 - 2 * progress)
-                    for shield in self.shields { shield.alphaValue = opacity }
+                    for mask in self.masks { mask.alphaValue = opacity }
                     if progress >= 1 { break }
                     do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
                 }
             }
             guard !Task.isCancelled else { return }
-            self.uncoverDisplays()
+            self.removeMasks()
         }
     }
 
-    func present(model: KiyiAppLock, takeFocus: Bool) {
-        self.model = model
-        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
-                ?? NSScreen.main else { return }
-        let width = min(420, screen.visibleFrame.width - 32)
-        let height: CGFloat = 268
-        let frame = NSRect(x: screen.visibleFrame.midX - width / 2, y: screen.visibleFrame.midY - height / 2,
-                           width: width, height: height)
-        if panel?.isVisible != true { previousKeyWindow = NSApp.keyWindow }
-        let window = panel ?? makePanel(frame: frame)
-        panel = window
-        window.setFrame(frame, display: false)
-        let _ = kiyiInstallLockContent(KiyiAppLockPrompt(model: model), in: window)
+    func present(model: KiyiAppLock, takeFocus: Bool) -> Bool {
+        guard let window = island ?? islandProvider?() else { return false }
+        if island == nil {
+            previousContent = window.contentView
+            previousKeyWindow = NSApp.keyWindow
+            originalSharing = window.sharingType
+            originalAlpha = window.alphaValue
+            island = window
+            islandCloseObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main
+            ) { [weak self, weak window, weak model] _ in
+                Task { @MainActor in
+                    guard let window, self?.island === window else { return }
+                    model?.cancel()
+                }
+            }
+        }
+
+        window.privacyPromptMode = true
+        window.alphaValue = 1
+        window.sharingType = .none
         BoringViewCoordinator.shared.setPrivacyPromptVisible(true)
+        kiyiInstallLockContent(KiyiAppLockPrompt(model: model), in: window)
         if takeFocus { refocus() } else { window.orderFrontRegardless() }
+        return true
     }
 
     func refocus() {
-        guard let panel else { return }
+        guard let island else { return }
         NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
-        panel.orderFrontRegardless()
+        island.makeKeyAndOrderFront(nil)
+        island.orderFrontRegardless()
     }
 
     func dismiss(restoreFocus: Bool = true) {
-        let restore = panel?.isKeyWindow == true
-        panel?.orderOut(nil)
-        panel?.contentView = nil
+        guard let window = island else { return }
+        let wasKey = window.isKeyWindow
+        if let islandCloseObserver { NotificationCenter.default.removeObserver(islandCloseObserver) }
+        islandCloseObserver = nil
+        if wasKey { window.resignKey() }
+        window.contentView = previousContent
+        window.sharingType = originalSharing
+        window.alphaValue = originalAlpha
+        window.privacyPromptMode = false
         BoringViewCoordinator.shared.setPrivacyPromptVisible(false)
-        if restoreFocus, restore, NSApp.isActive, previousKeyWindow?.isVisible == true { previousKeyWindow?.makeKey() }
+        if restoreFocus, wasKey, NSApp.isActive, previousKeyWindow?.isVisible == true {
+            previousKeyWindow?.makeKey()
+        }
+        previousContent = nil
         previousKeyWindow = nil
-    }
-
-    func windowDidResignKey(_ notification: Notification) {
-        guard let model, model.request != nil, !model.busy, !model.isConcealing, !NSApp.isActive else { return }
-        model.cancel()
-    }
-
-    private func makePanel(frame: CGRect) -> KiyiPasswordPanel {
-        let window = KiyiPasswordPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.title = KiyiL("Uygulama Kilidi")
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.isMovable = false
-        window.isReleasedWhenClosed = false
-        window.isExcludedFromWindowsMenu = true
-        window.hidesOnDeactivate = false
-        window.sharingType = .none
-        window.level = .mainMenu + 6
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        window.delegate = self
-        return window
+        island = nil
     }
 }
 
@@ -171,12 +181,17 @@ private struct KiyiAppLockPrompt: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let request = model.request {
-            KiyiAppLockForm(model: model, request: request, reduceMotion: reduceMotion)
-                .id(request.id)
-                .environment(\.locale, Locale(identifier: language))
-                .preferredColorScheme(.dark)
+        GeometryReader { geometry in
+            if let request = model.request {
+                KiyiAppLockForm(model: model, request: request, reduceMotion: reduceMotion)
+                    .frame(width: min(520, geometry.size.width))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .id(request.id)
+            }
         }
+        .environment(\.locale, Locale(identifier: language))
+        .preferredColorScheme(.dark)
+        .tint(.effectiveAccent)
     }
 }
 
@@ -197,14 +212,20 @@ private struct KiyiAppLockForm: View {
     }
 
     var body: some View {
+        let shape = NotchShape(topCornerRadius: 18, bottomCornerRadius: 22)
         VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.shield").foregroundStyle(Color.effectiveAccent)
+                Text(KiyiL("Uygulama Kilidi")).foregroundStyle(.secondary)
+            }
+            .font(.system(size: 12, weight: .semibold))
             HStack(alignment: .top, spacing: 13) {
                 if let icon = request.icon {
                     Image(nsImage: icon).resizable().scaledToFit().frame(width: 44, height: 44)
                 } else {
-                    Image(systemName: "lock.shield.fill").font(.system(size: 24)).foregroundStyle(.teal)
+                    Image(systemName: "lock.shield.fill").font(.system(size: 24)).foregroundStyle(Color.effectiveAccent)
                         .frame(width: 44, height: 44)
-                        .background(.teal.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                        .background(Color.effectiveAccent.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(request.title).font(.system(size: 23, weight: .semibold)).lineLimit(1)
@@ -221,7 +242,7 @@ private struct KiyiAppLockForm: View {
                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10).strokeBorder(
-                        focused ? Color.teal.opacity(0.85) : .white.opacity(0.13), lineWidth: 1
+                        focused ? Color.effectiveAccent.opacity(0.85) : .white.opacity(0.13), lineWidth: 1
                     ).allowsHitTesting(false)
                 }
                 .focused($focused)
@@ -239,6 +260,13 @@ private struct KiyiAppLockForm: View {
                 .accessibilityHidden(message.isEmpty)
 
             HStack(spacing: 10) {
+                if model.recoveryRequired {
+                    Button(KiyiL("Kilit ayarlarını aç")) {
+                        model.cancel()
+                        SettingsWindowController.shared.showPrivacySettings()
+                    }
+                    .buttonStyle(.link)
+                }
                 Spacer()
                 Button(KiyiL("Vazgeç")) { model.cancel() }
                     .buttonStyle(.bordered).keyboardShortcut(.cancelAction)
@@ -247,19 +275,18 @@ private struct KiyiAppLockForm: View {
                     else { Text(KiyiL(request.icon == nil ? "Onayla" : "Kilidi aç")) }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.teal)
+                .tint(.effectiveAccent)
                 .controlSize(.large)
                 .disabled(!canSubmit)
             }
         }
-        .padding(23)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .background {
-            RoundedRectangle(cornerRadius: 23)
-                .fill(Color(red: 0.072, green: 0.09, blue: 0.10))
-                .overlay { RoundedRectangle(cornerRadius: 23).strokeBorder(.white.opacity(0.12)) }
-        }
-        .offset(y: visible ? 0 : 6)
+        .padding(.horizontal, 32)
+        .padding(.top, 20)
+        .padding(.bottom, 20)
+        .background { AdaNotchSurface(open: true) }
+        .clipShape(shape)
+        .background(KiyiInteractionRegion(onHoverChange: { _ in }) { shape.path(in: $0).cgPath })
+        .scaleEffect(x: visible ? 1 : 0.84, y: visible ? 1 : 0.76, anchor: .top)
         .opacity(visible ? 1 : 0)
         .onAppear {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { visible = true }
@@ -297,7 +324,7 @@ struct KiyiAppLockMenu: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: model.active ? "lock.shield.fill" : "lock.shield")
-                        .frame(width: 18).foregroundStyle(model.active ? Color.teal : Color.secondary)
+                    .frame(width: 18).foregroundStyle(model.active ? Color.effectiveAccent : Color.secondary)
                     Text(KiyiL("Uygulama Kilidi"))
                     Spacer()
                     Image(systemName: "chevron.right")

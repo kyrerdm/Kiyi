@@ -26,7 +26,7 @@ class KiyiFullscreenPanel: NSPanel {
     }
 
     func acceptsPointer(at screenPoint: CGPoint) -> Bool {
-        guard isVisible, !fullscreenSuppressed || fullscreenExempt else { return false }
+        guard isVisible, !isFullscreenHidden else { return false }
         // Other panel users without a SwiftUI region keep their native behavior.
         guard usesHitRegions else { return true }
         let point = convertPoint(fromScreen: screenPoint)
@@ -34,7 +34,7 @@ class KiyiFullscreenPanel: NSPanel {
     }
 
     func refreshMouseAcceptance(pointerMoved: Bool = false) {
-        let available = isVisible && (!fullscreenSuppressed || fullscreenExempt)
+        let available = isVisible && !isFullscreenHidden
         if !available || (pointerMoved && NSEvent.pressedMouseButtons == 0) {
             pointerCaptured = false
         }
@@ -77,7 +77,11 @@ class KiyiFullscreenPanel: NSPanel {
 
     private var fullscreenSuppressed = false
     private var restoreAfterFullscreen = false
+    private var isFullscreenHidden: Bool { fullscreenSuppressed && !fullscreenExempt && !privacyPromptMode }
     var fullscreenExempt = false {
+        didSet { applyFullscreenVisibility() }
+    }
+    var privacyPromptMode = false {
         didSet { applyFullscreenVisibility() }
     }
 
@@ -88,7 +92,7 @@ class KiyiFullscreenPanel: NSPanel {
     }
 
     private func applyFullscreenVisibility() {
-        if fullscreenSuppressed && !fullscreenExempt {
+        if isFullscreenHidden {
             if isVisible { restoreAfterFullscreen = true }
             pointerCaptured = false
             ignoresMouseEvents = true
@@ -109,13 +113,13 @@ class KiyiFullscreenPanel: NSPanel {
     }
 
     override func orderFrontRegardless() {
-        guard !fullscreenSuppressed || fullscreenExempt else { return }
+        guard !isFullscreenHidden else { return }
         super.orderFrontRegardless()
         refreshMouseAcceptance()
     }
 
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
-        guard place == .out || !fullscreenSuppressed || fullscreenExempt else { return }
+        guard place == .out || !isFullscreenHidden else { return }
         super.order(place, relativeTo: otherWin)
         refreshMouseAcceptance()
     }

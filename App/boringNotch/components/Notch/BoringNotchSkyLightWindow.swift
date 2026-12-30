@@ -118,6 +118,6 @@ class BoringNotchSkyLightWindow: KiyiFullscreenPanel {
     
     private var observers: Set<AnyCancellable> = []
     
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { privacyPromptMode }
     override var canBecomeMain: Bool { false }
 }

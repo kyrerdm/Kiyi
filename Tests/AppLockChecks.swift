@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct AppLockChecks {
-    static func main() throws {
+    static func main() async throws {
         let password = "Kıyı-ölçüm-42"
         let first = try KiyiAppLockPasswordRecord.create(password)
         let second = try KiyiAppLockPasswordRecord.create(password)
@@ -47,6 +47,17 @@ struct AppLockChecks {
         precondition(session.retryAt == 260)
         session.recordSuccess()
         precondition(session.retryAt == 0)
-        print("PASS: salted password verification, limits, process-scoped grants, revocation and retry delay")
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let file = folder.appending(path: "verifier.json")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = KiyiAppLockCredentials(file: file)
+        try await store.save("0421", replacingExisting: false, pinLength: .four)
+        let reopened = KiyiAppLockCredentials(file: file)
+        let valid = try await reopened.verify("0421")
+        let invalid = try await reopened.verify("1240")
+        let permissions = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? NSNumber
+        precondition(valid && !invalid && permissions?.intValue == 0o600)
+        print("PASS: salted PIN verification, private verifier persistence, process-scoped grants and retry delay")
     }
 }

@@ -86,6 +86,7 @@ final class KiyiAppLock: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var isConcealing = false
     @Published private(set) var error: String?
+    @Published private(set) var recoveryRequired = false
     @Published private(set) var secondsUntilRetry = 0
     @Published private(set) var passwordError: String?
     @Published private(set) var savingPassword = false
@@ -109,6 +110,10 @@ final class KiyiAppLock: ObservableObject {
     private var listening = false
 
     var active: Bool { configuration.enabled && configuration.hasPassword && !configuration.apps.isEmpty }
+
+    func setIslandProvider(_ provider: @escaping () -> KiyiFullscreenPanel?) {
+        window.islandProvider = provider
+    }
 
     init(defaults: UserDefaults = .standard, credentials: KiyiAppLockCredentials = .init()) {
         self.defaults = defaults
@@ -146,13 +151,14 @@ final class KiyiAppLock: ObservableObject {
 
     func cancel() {
         clearRequest()
-        window.uncoverDisplays()
+        window.removeMasks()
         window.dismiss()
     }
 
     private func clearRequest() {
         request = nil
         error = nil
+        recoveryRequired = false
         verificationID = nil
         retryTicker?.cancel()
         stopConcealment()
@@ -210,9 +216,13 @@ final class KiyiAppLock: ObservableObject {
                     error = "Kıyı parolası yanlış."
                     updateRetryCountdown()
                 }
+            } catch KiyiAppLockCredentialError.legacyAuthorizationRequired {
+                guard verificationID == requestID else { return }
+                recoveryRequired = true
+                error = "Eski Kıyı parolasını ayarlardan bir kez yenile."
             } catch {
                 guard verificationID == requestID else { return }
-                self.error = "Kıyı parolası Anahtar Zinciri’nden okunamadı."
+                self.error = "Kıyı parolası doğrulanamadı."
             }
         }
     }
@@ -258,8 +268,11 @@ final class KiyiAppLock: ObservableObject {
             }
             lockAll()
             return true
+        } catch KiyiAppLockCredentialError.legacyAuthorizationRequired {
+            passwordError = "Eski Kıyı parolasını ayarlardan bir kez yenile."
+            return false
         } catch {
-            passwordError = recovering ? "Parola yenilenemedi." : "Parola kaydedilemedi. Anahtar Zinciri erişimini kontrol et."
+            passwordError = recovering ? "Parola yenilenemedi." : "Kıyı parolası kaydedilemedi."
             return false
         }
     }
@@ -340,7 +353,7 @@ final class KiyiAppLock: ObservableObject {
         guard !screenLocked, !sleeping else { hide(app); return }
         if case .unlock(let previous) = request?.action, previous == process {
             if !isConcealing && !app.isHidden {
-                window.coverDisplays()
+                window.coverWindows(of: process.pid)
                 isConcealing = true
                 hide(app)
                 waitForConcealment(of: process)
@@ -351,7 +364,7 @@ final class KiyiAppLock: ObservableObject {
             return
         }
         stopConcealment()
-        window.coverDisplays()
+        window.coverWindows(of: process.pid)
         isConcealing = true
         hide(app)
         let name = app.localizedName ?? configuration.apps.first { $0.id == process.bundleID }?.name ?? process.bundleID
@@ -366,8 +379,10 @@ final class KiyiAppLock: ObservableObject {
             for _ in 0..<8 {
                 do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
                 guard concealmentID == token, request?.id == token, let target = running(process) else { break }
-                if target.isHidden { break }
-                hide(target)
+                if target.isHidden {
+                    // A cold launch can register its first window after the activation event.
+                    if window.hasMasks || window.coverWindows(of: process.pid, includingHidden: true) { break }
+                } else { hide(target) }
             }
             guard concealmentID == token else { return }
             concealmentID = nil
@@ -390,14 +405,15 @@ final class KiyiAppLock: ObservableObject {
         case .unlock: break
         default:
             stopConcealment()
-            window.uncoverDisplays()
+            window.removeMasks()
         }
         error = nil
+        recoveryRequired = false
         verificationID = nil
         presentationGraceUntil = now + 0.35
         request = .init(action: action, title: appTitle ? title : KiyiL(title), detail: detail, icon: icon)
         updateRetryCountdown()
-        window.present(model: self, takeFocus: !isConcealing)
+        if !window.present(model: self, takeFocus: !isConcealing) { cancel() }
     }
 
     private func complete(_ action: Action) {

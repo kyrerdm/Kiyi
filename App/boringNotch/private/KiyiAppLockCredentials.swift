@@ -1,9 +1,10 @@
 import CommonCrypto
+import Darwin
 import Foundation
 import Security
 
 enum KiyiAppLockCredentialError: Error {
-    case invalidPassword, unavailable
+    case invalidPassword, unavailable, legacyAuthorizationRequired
 }
 
 enum KiyiAppLockPINLength: Int, CaseIterable, Codable, Identifiable {
@@ -72,44 +73,68 @@ struct KiyiAppLockPasswordRecord: Codable {
     }
 }
 
-/// A local login-Keychain item works with Kıyı’s ad-hoc signed distribution.
+/// Stores only the salted Kıyı verifier in the user's private Application Support folder.
 actor KiyiAppLockCredentials {
-    private let service: String
+    private let file: URL
 
-    init(service: String = "local.kayra.adanotch.application-lock") {
-        self.service = service
-    }
-
-    private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: "v1",
-         kSecAttrSynchronizable as String: false]
+    init(file: URL? = nil) {
+        let support = URL.applicationSupportDirectory
+        self.file = file ?? support.appending(path: "local.kayra.adanotch/Privacy/Verifier.json")
     }
 
     func verify(_ password: String) throws -> Bool {
-        var request = query
-        request[kSecReturnData as String] = true
-        request[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { throw KiyiAppLockCredentialError.unavailable }
-        return try JSONDecoder().decode(KiyiAppLockPasswordRecord.self, from: data).matches(password)
+        let data: Data
+        let needsMigration: Bool
+        do {
+            data = try Data(contentsOf: file)
+            needsMigration = false
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            data = try readLegacyVerifier()
+            needsMigration = true
+        }
+        let record = try JSONDecoder().decode(KiyiAppLockPasswordRecord.self, from: data)
+        let matches = try record.matches(password)
+        if matches, needsMigration { try write(data) }
+        return matches
     }
 
     func save(_ password: String, replacingExisting: Bool, pinLength: KiyiAppLockPINLength? = nil) throws {
-        let data = try JSONEncoder().encode(KiyiAppLockPasswordRecord.create(password, pinLength: pinLength))
-        var request = query
-        request[kSecValueData as String] = data
-        let status = SecItemAdd(request as CFDictionary, nil)
-        if status == errSecDuplicateItem, replacingExisting {
-            let update = [kSecValueData as String: data]
-            guard SecItemUpdate(query as CFDictionary, update as CFDictionary) == errSecSuccess else {
-                throw KiyiAppLockCredentialError.unavailable
-            }
-        } else if status != errSecSuccess {
+        guard replacingExisting || !FileManager.default.fileExists(atPath: file.path) else {
             throw KiyiAppLockCredentialError.unavailable
         }
+        let data = try JSONEncoder().encode(KiyiAppLockPasswordRecord.create(password, pinLength: pinLength))
+        try write(data)
+    }
+
+    private func write(_ data: Data) throws {
+        let manager = FileManager.default
+        let directory = file.deletingLastPathComponent()
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true,
+                                    attributes: [.posixPermissions: 0o700])
+        let temporary = directory.appending(path: UUID().uuidString)
+        defer { try? manager.removeItem(at: temporary) }
+        guard manager.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600]),
+              rename(temporary.path, file.path) == 0 else {
+            throw KiyiAppLockCredentialError.unavailable
+        }
+    }
+
+    private func readLegacyVerifier() throws -> Data {
+        let request: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "local.kayra.adanotch.application-lock",
+            kSecAttrAccount as String: "v1",
+            kSecAttrSynchronizable as String: false,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else {
+            throw KiyiAppLockCredentialError.legacyAuthorizationRequired
+        }
+        return data
     }
 }
 

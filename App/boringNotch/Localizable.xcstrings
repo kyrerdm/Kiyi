@@ -34722,6 +34722,72 @@
           }
         }
       }
+    },
+    "Eski Kıyı parolasını ayarlardan bir kez yenile.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setze dein bisheriges Kıyı-Passwort einmalig in den Einstellungen zurück."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset your previous Kıyı password once in Settings."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eski Kıyı parolasını ayarlardan bir kez yenile."
+          }
+        }
+      }
+    },
+    "Kıyı parolası doğrulanamadı.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Kıyı-Passwort konnte nicht geprüft werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Kıyı password could not be verified."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kıyı parolası doğrulanamadı."
+          }
+        }
+      }
+    },
+    "Kıyı parolası kaydedilemedi.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Kıyı-Passwort konnte nicht gespeichert werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Kıyı password could not be saved."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kıyı parolası kaydedilemedi."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
