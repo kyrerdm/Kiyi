@@ -247,11 +247,15 @@ private struct KiyiAppLockForm: View {
                 }
                 .focused($focused)
                 .defaultFocus($focused, true)
-                .onSubmit(submit)
-                .onChange(of: password) { _, value in
-                    if let length = model.configuration.pinLength { password = length.digits(from: value) }
+                .onSubmit {
+                    if model.configuration.pinLength == nil { submit() }
                 }
-                .disabled(model.isConcealing)
+                .onChange(of: password) { _, value in
+                    guard let length = model.configuration.pinLength else { return }
+                    password = length.digits(from: value)
+                    if length.accepts(password) { submit() }
+                }
+                .disabled(disabled)
 
             Text(message)
                 .font(.system(size: 11)).foregroundStyle(model.error == nil ? Color.secondary : Color.orange)
@@ -270,14 +274,15 @@ private struct KiyiAppLockForm: View {
                 Spacer()
                 Button(KiyiL("Vazgeç")) { model.cancel() }
                     .buttonStyle(.bordered).keyboardShortcut(.cancelAction)
-                Button(action: submit) {
-                    if model.busy || model.isConcealing { ProgressView().controlSize(.small).frame(minWidth: 54) }
-                    else { Text(KiyiL(request.icon == nil ? "Onayla" : "Kilidi aç")) }
+                if model.busy || model.isConcealing {
+                    ProgressView().controlSize(.small)
+                } else if model.configuration.pinLength == nil {
+                    Button(KiyiL(request.icon == nil ? "Onayla" : "Kilidi aç"), action: submit)
+                        .buttonStyle(.borderedProminent)
+                        .tint(.effectiveAccent)
+                        .controlSize(.large)
+                        .disabled(!canSubmit)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.effectiveAccent)
-                .controlSize(.large)
-                .disabled(!canSubmit)
             }
         }
         .padding(.horizontal, 32)
