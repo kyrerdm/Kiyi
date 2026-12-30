@@ -5,12 +5,12 @@
     <link>https://github.com/kyrerdm/Kiyi</link>
     <description>Signed Kıyı updates</description>
     <item>
-      <title>Kıyı 2.8.0</title>
-      <pubDate>Fri, 18 Dec 2026 06:44:01 GMT</pubDate>
-      <sparkle:version>288</sparkle:version>
-      <sparkle:shortVersionString>2.8.0</sparkle:shortVersionString>
+      <title>Kıyı 2.8.1</title>
+      <pubDate>Wed, 30 Dec 2026 05:07:38 GMT</pubDate>
+      <sparkle:version>298</sparkle:version>
+      <sparkle:shortVersionString>2.8.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/kyrerdm/Kiyi/releases/download/v2.8.0/Kiyi-2.8.0-universal.dmg" length="12625283" type="application/octet-stream" sparkle:edSignature="QJuA/1IiCeJpezaVm9IxLW/P/S2CR5ykfIwQmyminpjpSIOm1gnFAZFDy9ER+m9U0w+GJrLWWdT8vWxxNT/uDw==" />
+      <enclosure url="https://github.com/kyrerdm/Kiyi/releases/download/v2.8.1/Kiyi-2.8.1-universal.dmg" length="14860874" type="application/octet-stream" sparkle:edSignature="VcxEAgIV9WkHKBcBqvyNLGpFJ1oz+7Ya0I/iPcn2nFeCBNSSRNbgTY45YWi6PAlifHfgmVy5aQfd9LSW7KKVCg==" />
     </item>
   </channel>
 </rss>
